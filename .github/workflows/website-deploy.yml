@@ -111,11 +111,19 @@ jobs:
           DOCKER_HOST: ssh://${{ secrets.DEPLOY_HOST_USER }}@${{ secrets.DEPLOY_HOST }}
           IMAGE_BASE: ${{ needs.setup.outputs.image_base }}
           TAG: ${{ needs.setup.outputs.tag }}
+          RSPSORG_VOTE_CALLBACK_SECRET: ${{ secrets.RSPSORG_VOTE_CALLBACK_SECRET }}
         run: |
           # GHCR_PULL_TOKEN, not GITHUB_TOKEN: see the comment in ci-cd.yml's
           # deploy-development (2026-08-23 outage from an expired job token).
           docker login ghcr.io -u ${{ github.actor }} -p ${{ secrets.GHCR_PULL_TOKEN }}
           # `service update` keeps each service's existing env/secrets/limits
-          # and changes only the image, so no compose env is needed here.
-          docker service update --with-registry-auth --image "$IMAGE_BASE/website-api:$TAG" zelus_prod_website_api
+          # and changes only the image, so no compose env is needed here --
+          # except a var added after the stack was last deployed, which has to be
+          # pushed in explicitly (2026-11-28: rsps.org's vote callback secret).
+          # Skipped when the GitHub secret is empty, so it can never blank a live value.
+          API_ENV=()
+          if [ -n "$RSPSORG_VOTE_CALLBACK_SECRET" ]; then
+            API_ENV+=(--env-add "RSPSORG_VOTE_CALLBACK_SECRET=$RSPSORG_VOTE_CALLBACK_SECRET")
+          fi
+          docker service update --with-registry-auth "${API_ENV[@]}" --image "$IMAGE_BASE/website-api:$TAG" zelus_prod_website_api
           docker service update --with-registry-auth --image "$IMAGE_BASE/website-client:$TAG" zelus_prod_website_client

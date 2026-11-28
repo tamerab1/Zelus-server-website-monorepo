@@ -56,7 +56,12 @@ _VOTE_CALLBACK_SECRET = os.getenv("VOTE_CALLBACK_SECRET", "")
 _VOTE_CALLBACK_SECRETS_BY_SITE = {
     "RUNELOCUS":  os.getenv("RUNELOCUS_VOTE_CALLBACK_SECRET")  or _VOTE_CALLBACK_SECRET,
     "RSPS_LIST":  os.getenv("RSPSLIST_VOTE_CALLBACK_SECRET")   or _VOTE_CALLBACK_SECRET,
+    # rsps.org (2026-11-28): its own secret only, no shared fallback -- and see _SITES_REQUIRING_SECRET.
+    "RSPS_ORG":   os.getenv("RSPSORG_VOTE_CALLBACK_SECRET", ""),
 }
+# Sites whose callback is refused outright (503) while their secret is unset, instead of the legacy
+# "no secret configured = skip the check" behaviour, which would leave the endpoint open to fake votes.
+_SITES_REQUIRING_SECRET = {"RSPS_ORG"}
 _SITE_URL           = os.getenv("SITE_URL", "http://localhost:5173")
 _CORS_ORIGINS_RAW   = os.getenv(
     "CORS_ORIGINS",
@@ -872,8 +877,8 @@ def check_game_username(request: Request, username: str):
 # (see below) promotes that row to status="pending" (claimable in-game via
 # ::claimvote). This closes the exploit where a player could claim vote
 # credit without actually voting.
-VALID_SITES          = {"RUNELOCUS", "RSPS_LIST", "RUNERANK"}
-VOTE_POINTS_BY_SITE  = {"RUNELOCUS": 2, "RSPS_LIST": 2, "RUNERANK": 1}
+VALID_SITES          = {"RUNELOCUS", "RSPS_LIST", "RUNERANK", "RSPS_ORG"}
+VOTE_POINTS_BY_SITE  = {"RUNELOCUS": 2, "RSPS_LIST": 2, "RUNERANK": 1, "RSPS_ORG": 1}
 
 @app.post("/vote/submit", status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/minute")
@@ -1005,6 +1010,14 @@ _CALLBACK_SITE_SLUGS = {
     "rspslist":   "RSPS_LIST",
     "rsps-list":  "RSPS_LIST",
     "rsps_list":  "RSPS_LIST",
+    # rsps.org (2026-11-28), per rsps.org/tutorials/callback-documentation: one GET per counted vote,
+    # ?callback=<the value our vote link passed as callback=>&ip=<voter ip>&secret=<listing's Callback Secret>.
+    # No success flag, no vote id; its "Test callback" button sends callback=callback-test. Register as:
+    #   https://api.karnps.com/api/vote/callback/rspsorg
+    "rspsorg":    "RSPS_ORG",
+    "rsps-org":   "RSPS_ORG",
+    "rsps_org":   "RSPS_ORG",
+    "rsps.org":   "RSPS_ORG",
 }
 _CALLBACK_USERNAME_PARAMS = ("callback", "userid", "postback", "id", "username", "user", "u", "pingUsername", "name")
 
@@ -1083,6 +1096,9 @@ def _handle_vote_callback(site: str, provided_secret: str | None, request: Reque
         raise HTTPException(status_code=404, detail=f"Unknown vote callback site: {site}")
 
     expected_secret = _VOTE_CALLBACK_SECRETS_BY_SITE.get(site_name, "")
+    if not expected_secret and site_name in _SITES_REQUIRING_SECRET:
+        log.error("vote_callback: %s callback secret is not set -- refusing the ping.", site_name)
+        raise HTTPException(status_code=503, detail="Voting on this site is not configured.")
     if expected_secret and not hmac.compare_digest(str(provided_secret or ""), expected_secret):
         log.warning("vote_callback: rejected %s ping with bad/missing secret from %s",
                     site_name, _get_real_client_ip(request))
@@ -1104,6 +1120,11 @@ def _handle_vote_callback(site: str, provided_secret: str | None, request: Reque
             game_username = value.strip()
             break
 
+    if not game_username and site_name == "RSPS_ORG":
+        # rsps.org sends an empty callback when the voter gave no name; its docs ask for a 2xx, no reward.
+        log.info("vote_callback: RSPS_ORG ping with no player name -- nothing to reward.")
+        return {"status": "ignored", "reason": "no player name"}
+
     if not game_username:
         raise HTTPException(
             status_code=400,
@@ -1119,7 +1140,9 @@ def _handle_vote_callback(site: str, provided_secret: str | None, request: Reque
     # Prefer the topsite's own reported voter IP (RSPS-List's "userip") over
     # the request's own remote address, which is the TOPSITE's server IP, not
     # the voter's -- more useful for any future anti-abuse review.
-    reported_ip = request.query_params.get("userip") or _get_real_client_ip(request)
+    # (rsps.org and RuneLocus send it as "ip".)
+    reported_ip = (request.query_params.get("userip") or request.query_params.get("ip")
+                   or _get_real_client_ip(request))
 
     try:
         return _confirm_vote(site_name, game_username, reported_ip, db)

@@ -18,12 +18,12 @@
 const VOTE_SITES = [
   {
     id:       'RUNELOCUS',
-    name:     'RuneLocus',
+    name:     'RuLocus',
     tagline:  'Top 100 RSPS Network',
     icon:     '👑',
     /**
-     * Karn's actual RuneLocus listing slug/vote link (confirmed live 2026-08-11):
-     * https://www.runelocus.com/top-rsps-list/zelus/vote/
+     * Karn's RuLocus (ex-RuneLocus) listing, renamed zelus -> karn 2026-11-28:
+     * https://www.rulocus.com/top-rsps-list/karn/vote/
      *
      * RuneLocus (now rebranded RuLocus) never once sent a postback to our
      * callback endpoint despite the URL/secret being configured correctly on
@@ -36,7 +36,7 @@ const VOTE_SITES = [
      * keeping `id=` for compatibility, in case anything still reads it.
      */
     buildUrl: (username) =>
-      `https://www.runelocus.com/top-rsps-list/zelus/vote/?callback=${encodeURIComponent(username)}&username=${encodeURIComponent(username)}&id=${encodeURIComponent(username)}`,
+      `https://www.rulocus.com/top-rsps-list/karn/vote/?callback=${encodeURIComponent(username)}&username=${encodeURIComponent(username)}&id=${encodeURIComponent(username)}`,
     // Matches CommandHandlerRegular.java's ::claimvote reward logic exactly.
     votePoints: 2,
     rewards: [
@@ -75,6 +75,25 @@ const VOTE_SITES = [
     buildUrl: (username) =>
       `https://runerank.com/vote/zelus-34az?username=${encodeURIComponent(username)}`,
     // Matches VoteHandler.grantClaimedVotes (RUNERANK = +1).
+    votePoints: 1,
+    rewards: [
+      '1 Vote Point',
+      'Donator rank bonus points',
+    ],
+  },
+  {
+    id:       'RSPS_ORG',
+    name:     'RSPS.org',
+    tagline:  'RSPS Top List',
+    icon:     '⚔️',
+    /**
+     * Karn's rsps.org listing (2026-11-28): https://rsps.org/server/karn/vote
+     * Per rsps.org/tutorials/callback-documentation, `callback=` is echoed back verbatim on the
+     * postback (GET /api/vote/callback/rspsorg) and `username=` pre-fills the name on their page.
+     */
+    buildUrl: (username) =>
+      `https://rsps.org/server/karn/vote?callback=${encodeURIComponent(username)}&username=${encodeURIComponent(username)}`,
+    // Matches VoteHandler.grantClaimedVotes (RSPS_ORG = +1).
     votePoints: 1,
     rewards: [
       '1 Vote Point',
