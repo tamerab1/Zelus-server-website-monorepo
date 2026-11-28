@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Skull, Castle, Swords, Hammer, Download, Flame } from 'lucide-react';
+import { Skull, Castle, Swords, Hammer, Download, Flame, Hourglass } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
 
 /**
@@ -7,6 +7,27 @@ import { useApp } from '../../context/AppContext.jsx';
  * Images live in /public/assets/news/. A tab without `image` draws the Colosseum crest instead.
  */
 const FEATURES = [
+  {
+    id: 'afk',
+    tab: 'AFK Sanctuary',
+    short: 'AFK Zone',
+    Icon: Hourglass,
+    image: '/assets/news/afk-sanctuary.webp',
+    caption: 'The AFK Sanctuary: the Karn plaza and its garden of skilling stations.',
+    title: 'Train while you rest',
+    blurb: "Karn's own AFK skilling island. Vote, step through the portal and pick a station: your character keeps training while you're away, earning XP and AFK tokens for a shop of untradeable rewards.",
+    points: [
+      'Get there with ::afk, the Sanctuary portal at home or the AFK Master; you need AFK time to enter',
+      'Every vote adds AFK time: 4h 30m each (5h to 8h for donators), up to 24h banked. Legendary and Supreme Donators get unlimited time',
+      'Short on votes? Buy time from the AFK Master with vote points, from 1 hour to 48 hours',
+      'Click a station at level 50 and your character trains on its own: no tools, no supplies, nothing runs out',
+      'XP from 30,000/hr at level 50 up to 66,000/hr at 99, boosted by your donator rank, a skilling outfit, Double XP and the AFK skiller scroll',
+      'Every 25 minutes a Fallen Astral Core lands in the centre: siphon it for triple tokens without spending AFK time, plus a bonus cache',
+      'Spend AFK tokens on outfits, boxing gloves, scrolls and the AFK Partyhat. Everything is untradeable and kept on death',
+      'Log out mid-session and it picks up again when you log back in on the same spot',
+    ],
+    stats: [['50', 'Level to start'], ['24h', 'Vote time bank'], ['25m', 'Astral Core']],
+  },
   {
     id: 'fiveseals',
     tab: 'The Five Seals',
