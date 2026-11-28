@@ -206,6 +206,7 @@ public class Gauntlet {
 			buildMap(gauntletPerkLevel >= 5, corrupted);
 		} catch (DynamicMap.DynamicMapBuildException e) {
 			player.sendMessage("Unable to build dynamic map.");
+			player.gauntlet = null; // it never started: don't leave the player flagged as in a Gauntlet
 			return;
 		}
 

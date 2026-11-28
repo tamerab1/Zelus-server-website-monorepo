@@ -73,8 +73,11 @@ public final class SoulWeapons {
 		int[] b = new int[EquipmentStats.SLAYER + 1];
 		switch (type) {
 			case MELEE -> {
-				b[EquipmentStats.STAB_ATTACK] = 44;   // 6 -> 50
-				b[EquipmentStats.SLASH_ATTACK] = 75;  // 10 -> 85
+				// beta 2026-11-28: the blade started at +6 stab / +10 slash, and melee armour adds no attack bonus (d'hide
+				// and mystic do for the other two lines), so tier-1 blades missed ~9 hits in 10 on tanky targets. It now
+				// starts at +35 / +45 (rune scimitar accuracy, item_info); the tier-10 / tier-15 totals are unchanged.
+				b[EquipmentStats.STAB_ATTACK] = 15;   // 35 -> 50
+				b[EquipmentStats.SLASH_ATTACK] = 40;  // 45 -> 85
 				b[EquipmentStats.MELEE_STRENGTH] = 71; // 9 -> 80
 			}
 			case RANGED -> {

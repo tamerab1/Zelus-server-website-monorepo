@@ -19,7 +19,12 @@ import java.util.List;
 public class GauntletObjects {
 
 	private static void entrance(Player player) {
-		player.gauntlet = new Gauntlet(player);
+		// Beta bug 2026-11-28: this used to attach a new Gauntlet here, before the dialogue and the level checks, so a
+		// player turned away by the requirements kept a stale player.gauntlet for the rest of the session (the royal seed
+		// pod then refused to work anywhere, "while in gauntlet"). A Gauntlet is only attached when it really starts;
+		// drop any leftover one that never started.
+		if (player.gauntlet != null && !player.gauntlet.inGauntlet)
+			player.gauntlet = null;
 		player.dialogue(new NPCDialogue(9020, "Ah I see you want to take on the Gauntlet!"),
 			new OptionsDialogue("Which Gauntlet would you like to enter?",
 				new Option("I'd like to enter the corrupted Gauntlet.", () -> {

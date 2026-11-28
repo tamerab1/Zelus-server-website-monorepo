@@ -22,7 +22,7 @@ public class RoyalSeedPod {
 				player.sendMessage("You cannot use the seed pod while inside a raid.");
 				return;
 			}
-			if (player.gauntlet != null) {
+			if (player.gauntlet != null && player.gauntlet.inGauntlet) { // only inside: a Gauntlet that never started doesn't count
 				player.sendMessage("You cannot use the seed pod while in gauntlet.");
 				return;
 			}
