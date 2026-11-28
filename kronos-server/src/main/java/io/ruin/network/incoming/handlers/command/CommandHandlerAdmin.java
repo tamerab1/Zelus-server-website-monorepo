@@ -1957,6 +1957,11 @@ public class CommandHandlerAdmin {
 				return true;
 			}
 
+			case "afkevent": { // starts a Fallen Astral Core now (AFK Sanctuary)
+				player.sendMessage(io.ruin.model.activities.afk.AfkSurge.forceStart() ? "A Fallen Astral Core lands next tick."
+					: "A Fallen Astral Core is already up.");
+				return true;
+			}
 			case "afkcheck": {
 				forPlayer(player, query, "::afkcheck playerName",
 						p2 -> new SecurityGuard().spawnHonourGuard(p2));

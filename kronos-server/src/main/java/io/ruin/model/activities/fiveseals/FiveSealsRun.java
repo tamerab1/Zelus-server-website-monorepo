@@ -1006,6 +1006,7 @@ public class FiveSealsRun {
 		for (Player p : new ArrayList<>(members)) {
 			double sigil = FiveSealsSigil.multiplier(p);                      // Ascension sigil: +5% per tier
 			double pm = (fullClear && p.fiveSealsGreed ? 6.0 : m) * sigil;     // Sovereign Greed (Token Shop)
+			pm *= io.ruin.model.activities.afk.AfkItems.sealPassMultiplier(p); // a read Five Seals entry pass (AFK Sanctuary): x1.25
 			List<Item> loot = new ArrayList<>();
 			add(loot, 34669, (int) Math.round(15 * seals * pm));              // Ascension shards
 			int perkPoints = (int) Math.round(2 * seals * pm);

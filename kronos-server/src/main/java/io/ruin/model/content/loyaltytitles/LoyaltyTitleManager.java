@@ -198,6 +198,7 @@ public class LoyaltyTitleManager {
 		c.put(30066, p -> p.alchemicalHydraKills.getKills() >= 250);
 		c.put(30069, p -> p.thermonuclearSmokeDevilKills.getKills() >= 250);
 		c.put(30071, p -> p.venenatisKills.getKills() >= 250);
+		c.put(30227, p -> logComplete(p, "AFK Skilling")); // the AFK Sanctuary's collection log
 		c.put(30072, p -> p.krakenKills.getKills() >= 250);
 		c.put(30080, p -> p.callistoKills.getKills() >= 250);
 		c.put(30081, p -> p.hesporiKills.getKills() >= 25);

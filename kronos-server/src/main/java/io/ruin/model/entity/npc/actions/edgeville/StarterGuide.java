@@ -340,6 +340,17 @@ public class StarterGuide {
 					"This is the Karn Statue. Sacrifice coins into one of its blessings: fill a blessing's pool through its three tiers and the whole server is blessed for a while. Keep an eye on it, every coin counts!"));
 			e.waitForDialogue(player);
 			e.delay(1);
+			// the AFK Sanctuary portal and its AFK Master, beside the statue (user 2026-11-28: add the AFK zone to the tour)
+			player.getMovement().teleport(3102, 3504, 0);
+			e.delay(1);
+			player.face(Direction.NORTH); // tour stop: face the feature
+			player.dialogue(new NPCDialogue(WARDEN_NPC,
+					"And this portal leads to the AFK Sanctuary, Karn's own AFK skilling island. Every vote you claim gives you AFK time, and the AFK Master here sells more for vote points."));
+			e.waitForDialogue(player);
+			player.dialogue(new NPCDialogue(WARDEN_NPC,
+					"Click a station there at level 50 and your character keeps training on its own, even while you're away, earning XP and AFK tokens. Spend the tokens in the AFK Master's shop. Use ::afk to get there from anywhere."));
+			e.waitForDialogue(player);
+			e.delay(1);
 			player.getMovement().teleport(3115, 3488, 0);
 			e.delay(1);
 			player.face(Direction.SOUTH); // tour stop: face the feature

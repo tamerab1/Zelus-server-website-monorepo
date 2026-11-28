@@ -596,6 +596,7 @@ public enum Pet {
 	DRAKTHOR_HATCHLING(60411, 21958, false), // Colosseum of Trials shop pet: +10% Trial Marks (EggEffects.trialMarks), cache stage 26
 	LIL_VORGATH(42782, 30267, false), // The Five Seals pet (cache stage 58), 1/1500 full clears (FiveSealsLoot)
 	GILDED_LIL_VORGATH(42806, 30268, false), // its gold recolour from the Five Seals shop, owners of Lil' Vorgath only (cache stage 63)
+	CRIMSON_WISP(42822, 30270, false), // the AFK Sanctuary pet, 1/25,000 per AFK action (io.ruin.model.activities.afk.AfkZone, cache stage 64)
 	;
 
 	public final int itemId, npcId, metaId;

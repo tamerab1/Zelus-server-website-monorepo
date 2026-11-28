@@ -1597,6 +1597,16 @@ public abstract class PlayerAttributes extends PlayerAttributesRuntime {
 	// Rewards tab consumables (2026-11-18), account-bound counters, never items: no trading, no economy
 	public int fiveSealsSupplyPacks;   // each: extra raid restoratives at the start of one run (taken back when it ends)
 	public int fiveSealsFavours;       // each: the next full clear's table loot is doubled
+	// The Karn AFK Sanctuary (io.ruin.model.activities.afk, 2026-11-21)
+	public int afkTimeTicks;           // banked AFK time (ticks, 100 = 1 minute): votes, Vote Point purchases
+	public long afkTokensEarned;       // lifetime Karn AFK tokens earned in the sanctuary
+	public long afkXpEarned;           // lifetime sanctuary XP
+	public long afkTicksTotal;         // lifetime ticks of AFK skilling (the AFK Leaderboard's hours)
+	public int afkSkillerRemaining;    // AFK skiller scroll (2x sanctuary XP), ticks left
+	public int afkFortuneRemaining;    // AFK fortune scroll (+10% drop rate), ticks left
+	public int afkSealPasses;          // Five Seals entry passes read: each blesses one run's pay x1.25
+	public int afkResumeStation = -1;  // auto-resume: the station the player logged out at (AfkStation ordinal), -1 none
+	public int afkResumeX, afkResumeY, afkResumeZ;
 	public HashMap<String, Integer> bpClaimed = new HashMap<>();
 	public HashMap<String, Integer> bpProgress = new HashMap<>();
 	public int royalTitansDeaths, royalTitansBestTicks; // Royal Titans scoreboard (interface 909)

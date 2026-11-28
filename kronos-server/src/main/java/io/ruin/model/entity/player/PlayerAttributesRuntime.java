@@ -382,6 +382,11 @@ public abstract class PlayerAttributesRuntime extends Entity {
 
 	public transient long advertisementStartTick = 0L;
 	public transient long lastActionTime = 0;
+	/** the AFK Sanctuary (io.ruin.model.activities.afk): last real input (AfkIdle), the session, the scroll timers */
+	public transient long afkLastInputMs = 0;
+	public transient io.ruin.model.activities.afk.AfkSession afkSession;
+	public transient io.ruin.utility.TickDelay afkSkillerTimer = new io.ruin.utility.TickDelay();
+	public transient io.ruin.utility.TickDelay afkFortuneTimer = new io.ruin.utility.TickDelay();
 	public transient long lastBoxHeal = 0;
 	public transient long loginTime = 0L;
 

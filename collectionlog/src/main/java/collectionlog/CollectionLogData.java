@@ -1244,6 +1244,36 @@ public enum CollectionLogData {
 			new Item[] {
 				new Item(7478, 15),
 				new Item(30461, 1),
+			}),
+
+	// The Karn AFK Sanctuary (2026-11-21): every AFK Token Shop piece (io.ruin.model.activities.afk.AfkShop) and the
+	// Crimson Wisp. Completing it unlocks the AFK Sovereign title (LoyaltyTitle 30227).
+	AFK_SKILLING(CollectionLogUpdated.Categories.OTHER, "AFK Skilling", new Item[] {
+			new Item(42822) /* Crimson Wisp (pet) */,
+			new Item(20838) /* Corrupted helm */, new Item(20840) /* Corrupted platebody */,
+			new Item(20842) /* Corrupted platelegs */, new Item(20846) /* Corrupted kiteshield */,
+			new Item(20439) /* Evil chicken head */, new Item(20436) /* Evil chicken wings */,
+			new Item(20442) /* Evil chicken legs */, new Item(20433) /* Evil chicken feet */,
+			new Item(11021) /* Chicken head */, new Item(11020) /* Chicken wings */,
+			new Item(11022) /* Chicken legs */, new Item(11019) /* Chicken feet */,
+			new Item(28620) /* Pheasant hat */, new Item(28616) /* Pheasant cape */,
+			new Item(28622) /* Pheasant legs */, new Item(28618) /* Pheasant boots */,
+			new Item(25438) /* Zealot's helm */, new Item(25434) /* Zealot's robe top */,
+			new Item(25436) /* Zealot's robe bottom */, new Item(25440) /* Zealot's boots */,
+			new Item(29566) /* Dark squall hood */, new Item(29568) /* Dark squall robe top */,
+			new Item(29570) /* Dark squall robe bottom */,
+			new Item(9944) /* Bomber jacket */, new Item(9945) /* Bomber cap */,
+			new Item(42821) /* Karn AFK cape */,
+			new Item(42823) /* Red boxing gloves */, new Item(42824) /* Gold boxing gloves */,
+			new Item(42825) /* Black boxing gloves */, new Item(42826) /* White boxing gloves */,
+			new Item(42827) /* Cyan boxing gloves */, new Item(42828) /* Pink boxing gloves */,
+			new Item(4566) /* Rubber chicken */, new Item(9470) /* Gnome scarf */,
+			new Item(27806) /* Bob the cat slippers */, new Item(23285) /* Mole slippers */,
+			new Item(23288) /* Frog slippers */, new Item(7918) /* Bonesack */,
+	},
+			// completion rewards: experience lamps (the title is unlocked by LoyaltyTitleManager)
+			new Item[] {
+				new Item(11187, 5),
 			})
 
 	;

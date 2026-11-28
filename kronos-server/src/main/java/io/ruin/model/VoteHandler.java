@@ -105,6 +105,8 @@ public class VoteHandler {
 				votedRspsList = true;
 			} else if (site.equalsIgnoreCase("RUNERANK")) { // 2026-10-21: signed webhook, website /api/vote/runerank
 				points += 1;
+			} else if (site.equalsIgnoreCase("RSPS_ORG")) { // 2026-11-28: rsps.org, website /api/vote/callback/rspsorg
+				points += 1;
 			}
 		}
 		if (newlyClaimed == 0) {
@@ -116,6 +118,7 @@ public class VoteHandler {
 
 		addHwid(player.hwid);
 		player.votePoints += points;
+		io.ruin.model.activities.afk.AfkTime.onVotes(player, newlyClaimed); // AFK Sanctuary time, per vote site claimed
 		player.votesClaimed += newlyClaimed;
 		io.ruin.model.activities.scoreboard.Scoreboard.record(player, io.ruin.model.activities.scoreboard.Scoreboard.Stat.VOTES, newlyClaimed);
 		player.claimedVotes++;

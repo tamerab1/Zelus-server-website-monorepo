@@ -954,6 +954,7 @@ public final class StaticInit {
 		HardClueScrollSecondaryDonatorMap.initMap();
 		CombatDummy.register();
 		EchoOrbMysteryBox.register();
+		io.ruin.model.activities.afk.AfkZone.register(); // the Karn AFK Sanctuary (2026-11-21)
 		// last: chains onto the rune rock / magic tree / prayer altar handlers registered above (2026-11-16)
 		io.ruin.model.activities.fiveseals.FiveSeals.register();
 	}

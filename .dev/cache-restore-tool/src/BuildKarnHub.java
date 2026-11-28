@@ -31,12 +31,14 @@ public class BuildKarnHub {
             BG_DAILY = 25256, CLAIM = 25257, CLAIM_H = 25258, COMPARE_BG = 25260;
     /** Best in Slot rows built (the list scrolls) */
     static final int BIS_ROWS = 40;
+    /** AFK Token Shop cards per tab (the card grid scrolls; 2026-11-28) */
+    static final int AFK_CARDS = 16;
 
     public static void main(String[] args) throws Exception {
         boolean export = args[0].equals("export");
         try (Store store = new Store(new File(args[1]))) {
             store.load();
-            IfKit[] kits = {welcome(store), battlePass2(store), bestInSlot(store), dailyTasks(store), fiveSealsHud(store), fiveSealsParty(store), fiveSealsHall(store), fiveSealsShop(store)}; // 1186: v2 (2026-11-16)
+            IfKit[] kits = {welcome(store), battlePass2(store), bestInSlot(store), dailyTasks(store), fiveSealsHud(store), fiveSealsParty(store), fiveSealsHall(store), fiveSealsShop(store), afkShop(store), afkHud(store), afkLedger(store)}; // 1194-1196: AFK Sanctuary (2026-11-21) // 1186: v2 (2026-11-16)
             for (IfKit k : kits) {
                 for (var e : k.ids.entrySet())
                     System.out.println("CONST " + k.group + " " + e.getKey() + " = " + e.getValue());
@@ -617,6 +619,121 @@ public class BuildKarnHub {
         k.add(block(k, 0, 16, 300, 480, 26, P11, CREAM, 12, 1, true));
         for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
             System.out.println("CONST 1192 " + e.getKey() + " = " + e.getValue());
+        return k;
+    }
+
+    // ------------------------------------------------------------------ 1194 / 1195 The Karn AFK Sanctuary (2026-11-21)
+
+    /** build_afk_ui.py: the AFK shop's three tabs (the window, cards and Buy buttons are the Token Shop's) */
+    static final int AFK_TAB = 25324, AFK_TAB_H = 25325, AFK_TAB_ON = 25326, AFK_BG = 25327, AFK_CARD = 25328; // 25327/8: brighter (2026-11-21)
+
+    /**
+     * The AFK Shop (user 2026-11-21: "a sleek dark crimson-and-gold shop interface"): the Token Shop window with three
+     * category tabs (Outfits / Flex / Fuel), eight cards a tab (item, name, token price, Buy with Buy 1 / 5 / 10 / X),
+     * the token purse top right and the picked card's details in the footer. The server fills every card per tab
+     * (AfkShop).
+     */
+    static IfKit afkShop(Store store) throws Exception {
+        IfKit k = kit(1194, store);
+        k.add(sprite(k, 0, 0, 0, 512, 334, AFK_BG));
+        k.mark("CLOSE");
+        k.add(button(k, 0, 486, 6, 20, 20, BP2_CLOSE, BP2_CLOSE_H, "Close"));
+        k.mark("TITLE");
+        k.add(text(k, 0, 124, 14, 250, 18, B12, GOLD, "Karn AFK Sanctuary - Token Shop", 1, true));
+        String[] tabs = {"Outfits", "Flex", "Fuel"};
+        for (int t = 0; t < 3; t++) {
+            int x = 14 + 96 * t;
+            k.mark("TAB_" + t);
+            k.add(button(k, 0, x, 53, 92, 22, AFK_TAB, AFK_TAB_H, "View " + tabs[t]));        // +0
+            k.add(IfKit.hidden(sprite(k, 0, x, 53, 92, 22, AFK_TAB_ON)));                       // +1 selected
+            k.add(text(k, 0, x, 53, 92, 22, B12, GOLD, tabs[t], 1, true));                      // +2 label
+        }
+        k.mark("PURSE_ITEM");
+        k.add(k.layer(0, 302, 48, 36, 32));
+        k.mark("PURSE");
+        k.add(text(k, 0, 340, 56, 156, 16, P12, GOLD, "", 0, true));
+        // 2026-11-28 (user: "add a scroll option to the shop"): the cards sit in a scroll area (two rows show, up to
+        // AFK_CARDS per tab) with a scrollbar on its right; each card is its own layer so the server hides unused ones.
+        k.mark("SCROLL");
+        int scroll = k.add(k.layer(0, 14, 84, 472, 212));
+        k.mark("SCROLLBAR");
+        k.add(k.layer(0, 488, 84, 16, 212));
+        k.mark("FIRST_CARD");
+        for (int i = 0; i < AFK_CARDS; i++) {
+            int x = 118 * (i % 4), y = 106 * (i / 4);
+            if (i == 1)
+                System.out.println("CONST 1194 CARD_STRIDE = " + (k.next() - k.ids.get("FIRST_CARD")));
+            int card = k.add(k.layer(scroll, x, y, 116, 100));                                 // +0 card layer
+            k.add(sprite(k, card, 0, 0, 116, 100, AFK_CARD));                                  // +1 card art
+            k.add(k.layer(card, 40, 6, 36, 32));                                               // +2 item (clientscript 149)
+            k.add(text(k, card, 3, 44, 110, 13, P11, CREAM, "", 1, true));                    // +3 name
+            k.add(text(k, card, 3, 58, 110, 13, P11, GOLD, "", 1, true));                     // +4 price
+            InterfaceDefinition buy = button(k, card, 16, 74, 84, 20, FS_BUY, FS_BUY_H, "Buy 1");
+            buy.actions = new String[]{"Buy 1", "Buy 5", "Buy 10", "Buy X"};
+            k.add(buy);                                                                        // +5 buy
+            k.add(text(k, card, 16, 74, 84, 20, P12, DARK_LABEL, "Buy", 1, false));           // +6 label
+        }
+        k.mark("INFO");
+        k.add(block(k, 0, 16, 300, 480, 26, P11, CREAM, 12, 1, true));
+        for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
+            System.out.println("CONST 1194 " + e.getKey() + " = " + e.getValue());
+        return k;
+    }
+
+    /** The AFK Leaderboard (the board by the plaza's west bank): top 5 token earners and top 5 by AFK hours, the live footer. */
+    static IfKit afkLedger(Store store) throws Exception {
+        IfKit k = kit(1196, store);
+        k.add(sprite(k, 0, 0, 0, 512, 334, FS_HALL_BG));
+        k.mark("CLOSE");
+        k.add(button(k, 0, 486, 6, 20, 20, BP2_CLOSE, BP2_CLOSE_H, "Close"));
+        k.mark("TITLE");
+        k.add(text(k, 0, 124, 14, 250, 18, B12, GOLD, "AFK Sanctuary - Leaderboard", 1, true));
+        k.add(text(k, 0, 16, 57, 230, 18, B12, GOLD, "Top Token Earners", 1, true));
+        k.add(text(k, 0, 266, 57, 230, 18, B12, GOLD, "Most AFK Hours", 1, true));
+        for (String col : new String[]{"TOKENS", "HOURS"}) {
+            int x0 = col.equals("TOKENS") ? 16 : 266;
+            k.mark("FIRST_" + col);
+            for (int r = 0; r < 5; r++) {
+                int y0 = 82 + 40 * r;
+                k.add(text(k, 0, x0 + 4, y0 + 2, 24, 32, B12, GOLD, String.valueOf(r + 1), 1, true));  // +0 rank
+                k.add(text(k, 0, x0 + 30, y0 + 3, 196, 14, P12, CREAM, "", 0, true));                  // +1 name
+                k.add(text(k, 0, x0 + 30, y0 + 18, 196, 14, P11, INK_SOFT, "", 0, true));              // +2 value
+            }
+        }
+        k.mark("FOOTER_LEFT");
+        k.add(text(k, 0, 16, 300, 236, 14, P12, CREAM, "", 0, true));
+        k.mark("FOOTER_RIGHT");
+        k.add(text(k, 0, 260, 300, 236, 14, P12, GOLD, "", 2, true));
+        for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
+            System.out.println("CONST 1196 " + e.getKey() + " = " + e.getValue());
+        return k;
+    }
+
+    /** The AFK Sanctuary HUD (overlay, top left): AFK time left, session XP + XP/hr, tokens + tokens/hr, the Surge. */
+    static IfKit afkHud(Store store) throws Exception {
+        IfKit k = kit(1195, store);
+        int x = 6, y = 28, w = 190, h = 92; // y 28: clear of the top-left "Walk here" text (user 2026-11-21)
+        InterfaceDefinition back = k.solid(0, x, y, w, h, 0x1a0a0c);
+        back.opacity = 60;
+        k.add(back);
+        k.add(k.outline(0, x, y, w, h, 0xb08a4a, false));
+        k.add(k.outline(0, x + 1, y + 1, w - 2, h - 2, 0x6a1a22, false));
+        k.mark("TITLE");
+        k.add(text(k, 0, x + 6, y + 4, w - 12, 14, B12, GOLD, "AFK Sanctuary", 1, true));
+        String[] rows = {"STATION", "TIME", "XP", "TOKENS", "SURGE"};
+        for (int r = 0; r < rows.length; r++) {
+            k.mark(rows[r]);
+            k.add(text(k, 0, x + 8, y + 20 + 14 * r, w - 16, 13, r == 4 ? P11 : P12, r == 4 ? GOLD : CREAM, "", 0, true));
+        }
+        for (int c = 0; c < k.want.size(); c++) {
+            InterfaceDefinition d = k.want.get(c);
+            if (d != null && d.noClickThrough) {
+                d.noClickThrough = false;
+                k.comps.set(c, BuildBondsInterface.encodeIf3(d));
+            }
+        }
+        for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
+            System.out.println("CONST 1195 " + e.getKey() + " = " + e.getValue());
         return k;
     }
 

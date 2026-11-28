@@ -903,6 +903,12 @@ public class CommandHandlerRegular {
 				io.ruin.model.content.welcome.WelcomeScreen.open(player);
 				return true;
 			}
+			case "afk":
+			case "afkzone":
+			case "afkskilling": {
+				io.ruin.model.activities.afk.AfkZone.command(player);
+				return true;
+			}
 			case "fiveseals":
 			case "seals": {
 				io.ruin.model.activities.fiveseals.FiveSeals.command(player, args);

@@ -21,7 +21,7 @@ public final class PatchKarnHub {
 	private PatchKarnHub() {
 	}
 
-	static final int[] GROUPS = { 1185, 1186, 1187, 1188, 1189, 1190, 1191, 1192 }; // 1189-1192: The Five Seals HUD / Party Board / Hall / Token Shop (2026-11-16)
+	static final int[] GROUPS = { 1185, 1186, 1187, 1188, 1189, 1190, 1191, 1192, 1194, 1195, 1196 }; // 1189-1192: The Five Seals HUD / Party Board / Hall / Token Shop (2026-11-16); 1194-1196: the AFK Sanctuary shop / HUD / leaderboard (2026-11-21)
 
 	public static void main(String[] a) throws Exception {
 		if (a.length != 3 || !a[0].equals("apply"))
@@ -35,11 +35,12 @@ public final class PatchKarnHub {
 				changed += PatchSolarmane.putSingle(dst, 8, Integer.parseInt(f.getName().replace(".png", "")), BuildBinary241.pngSprite(f.toPath())) ? 1 : 0;
 
 		// 1-slot inventories for the item grids (clientscript 149) of the Battle Pass (3100-3109) and Daily Tasks
-		// (3200-3210): the client sizes a grid from the inv config, and these ids had none, so nothing showed
+		// (3200-3210) and the AFK shop (3300-3316: 16 scrolling cards + the token purse, 2026-11-28): the client sizes a grid from the inv
+		// config, and these ids had none, so nothing showed
 		Archive invs = dst.findIndex(2).getArchive(5);
 		TreeMap<Integer, byte[]> invFiles = new TreeMap<>(BuildBinary241.files(dst, invs));
 		boolean invChanged = false;
-		for (int[] range : new int[][] { { 3100, 3109 }, { 3200, 3210 } })
+		for (int[] range : new int[][] { { 3100, 3109 }, { 3200, 3210 }, { 3300, 3316 } })
 			for (int id = range[0]; id <= range[1]; id++)
 				if (!invFiles.containsKey(id)) {
 					invFiles.put(id, new byte[] { 2, 0, 1, 0 }); // opcode 2: size 1; end

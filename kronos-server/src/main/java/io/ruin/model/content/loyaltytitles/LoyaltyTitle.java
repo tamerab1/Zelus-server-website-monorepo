@@ -338,5 +338,7 @@ public class LoyaltyTitle {
 		p(30224, Category.PVM, "<col=B81D24>Sealbreaker </col>", "Bought from The Five Seals shop", 0);
 		s(30225, Category.PVM, "<col=D4AF37> the Ascended</col>", "Bought from The Five Seals shop", 0);
 		p(30226, Category.PVM, "<col=E5B84B>Sovereign </col>", "Bought from The Five Seals shop", 0);
+		// the AFK Sanctuary (io.ruin.model.activities.afk): the "AFK Skilling" collection log completed
+		p(30227, Category.SKILLING, "<col=D4AF37>AFK Sovereign </col>", "Complete the AFK Skilling collection log", 0);
 	}
 }

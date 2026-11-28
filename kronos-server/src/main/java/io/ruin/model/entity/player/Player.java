@@ -434,6 +434,7 @@ public class Player extends PlayerAttributes {
 		}
 		dropAddition += io.ruin.model.content.fortune.StatueOfFortune.dropRateBonus();
 		dropAddition += io.ruin.model.item.actions.impl.pet.perk.PetPerkHandler.getDropRateAddition(this);
+		dropAddition += io.ruin.model.activities.afk.AfkItems.dropRateBonus(this); // AFK fortune scroll
 		switch (player.getSecondaryGroup()) {
 			case SUPER_DONATOR -> dropAddition += 2;
 			case ELITE_DONATOR -> dropAddition += 3;
@@ -4298,6 +4299,7 @@ public class Player extends PlayerAttributes {
 
 	private void finish() {
 		try {
+			io.ruin.model.activities.afk.AfkZone.onLogout(player); // ends the AFK session, remembers it for auto-resume
 			MapListener.onLogout(player);
 			// Safety-net sweep so no loyalty title achievement is missed even if its underlying
 			// category has no dedicated trigger (see LoyaltyTitleManager#checkAllUnlocks).
@@ -4504,6 +4506,7 @@ public class Player extends PlayerAttributes {
 		player.prayerBoostBonusRemaining = player.prayerBoostTimer.remaining();
 		player.brewImmunityRemaining = player.brewImmunityTimer.remaining();
 		player.dropRateBoostRemaining = player.dropRateBoostTimer.remaining();
+		io.ruin.model.activities.afk.AfkItems.saveTimers(player);
 	}
 
 	/**
