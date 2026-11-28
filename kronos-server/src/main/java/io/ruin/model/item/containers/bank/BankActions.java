@@ -100,29 +100,37 @@ public class BankActions {
 						"The fee will cost you %s for the upgrade.".formatted(Utils.formatMoneyString(upgradeCost))),
 				new OptionsDialogue(
 						new Option("Yes, please.", () -> {
-							var cost = storageLevel > 3
-							? new Item(PLATINUM_TOKEN, (int) (upgradeCost / 1_000))
-							: new Item(COINS_995, (int) upgradeCost);
-							// if the player can't pay one way or the other...
-							if (!player.getInventory().contains(cost) && !player.getBank().contains(cost)) {
+							int id = storageLevel > 3 ? PLATINUM_TOKEN : COINS_995;
+							int amount = (int) (storageLevel > 3 ? upgradeCost / 1_000 : upgradeCost);
+							// Beta bug 2026-11-28 ("the player not paying for upgrading after confirming"): contains() counted
+							// every stack of the currency (spawned / attribute-tagged coins too), remove() only takes a PLAIN
+							// stack, and the slots were granted without checking what was removed -- so the upgrade could be
+							// free or part-paid. Only plain currency counts now, and the slots come only after the full fee
+							// really left one container (anything partly taken is refunded).
+							if (!pay(player.getInventory(), id, amount) && !pay(player.getBank(), id, amount)) {
 								player.sendMessage("You do not have enough to upgrade your bank.");
 								return;
 							}
-							// first check their inventory
-							if (player.getInventory().contains(cost)) {
-								player.getInventory().remove(cost);
-								player.getBank().extendCapacity(player, 50);
-								player.sendMessage("Your bank has been expanded by 50 slots.");
-								return;
-							}
-							// Inventory didn't have it, check their bank...
-							if (player.getBank().contains(cost)) {
-								player.getBank().remove(cost);
-								player.getBank().extendCapacity(player, 50);
-								player.sendMessage("Your bank has been expanded by 50 slots.");
-							}
+							player.getBank().extendCapacity(player, 50);
+							player.sendMessage("Your bank has been expanded by 50 slots.");
 						}),
 						new Option("Nevermind.", player::closeDialogue)));
+	}
+
+	/**
+	 * Takes {@code amount} of plain (untagged) {@code id} from one container, all or nothing: false (and nothing taken)
+	 * when its plain stack is short; a remove that comes back short is put back.
+	 */
+	private static boolean pay(io.ruin.model.item.ItemContainerG<?> container, int id, int amount) {
+		var stack = container.findItem(id, false); // plain stack only (attribute hash 0), as remove() takes
+		if (stack == null || stack.getAmount() < amount)
+			return false;
+		int removed = container.remove(id, amount);
+		if (removed == amount)
+			return true;
+		if (removed > 0)
+			container.add(id, removed);
+		return false;
 	}
 
 	private static int getSlotUpdateForLevel(int level) {
