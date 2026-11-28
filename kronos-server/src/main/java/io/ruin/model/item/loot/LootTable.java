@@ -140,7 +140,7 @@ public class LootTable {
 		String json = gson.toJson(dropList);
 
 		// Define file path and save JSON to file
-		String filePath = "data/npcs/drops/newDrops/" + npcID + ".json";
+		String filePath = new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "npcs/drops/newDrops/" + npcID + ".json").getPath();
 		try (FileWriter writer = new FileWriter(filePath)) {
 			writer.write(json);
 		} catch (IOException e) {
@@ -170,7 +170,7 @@ public class LootTable {
 		String json = gson.toJson(dropList);
 
 		// Define file path and check existence
-		String filePath = "data/npcs/drops/newDrops/" + npcID + ".json";
+		String filePath = new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "npcs/drops/newDrops/" + npcID + ".json").getPath();
 		File file = new File(filePath);
 
 		// Skip writing if the file already exists

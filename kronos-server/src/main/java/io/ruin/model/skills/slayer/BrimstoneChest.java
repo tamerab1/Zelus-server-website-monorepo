@@ -84,7 +84,7 @@ public class BrimstoneChest {
 	public static void register() {
 		try {
 			potentialRewards =
-					JsonUtils.fromJson(JsonUtils.fromFile(new File("./data/brimstone_chest.json")), LootTable.class);
+					JsonUtils.fromJson(JsonUtils.fromFile(new File(io.ruin.api.utils.ServerWrapper.dataFolder, "brimstone_chest.json")), LootTable.class);
 		} catch (Exception ex) {
 			log.error("Failed to load brimstone chest", ex);
 		}

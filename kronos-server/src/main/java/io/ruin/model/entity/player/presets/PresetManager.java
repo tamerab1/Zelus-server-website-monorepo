@@ -121,7 +121,7 @@ public class PresetManager {
             Gson gson = new GsonBuilder()
                 .registerTypeAdapter(Preset.class, new PresetDeserializer())
                 .create();
-            Preset[] loaded = gson.fromJson(new FileReader(new File("data/items/presets.json")), Preset[].class);
+            Preset[] loaded = gson.fromJson(new FileReader(new File(io.ruin.api.utils.ServerWrapper.dataFolder, "items/presets.json")), Preset[].class);
             for (Preset p : loaded) {
                 if (p != null) DEFAULT_PRESETS.add(p);
             }

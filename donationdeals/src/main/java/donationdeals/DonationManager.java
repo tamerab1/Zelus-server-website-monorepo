@@ -15,9 +15,9 @@ public class DonationManager {
 		if (seasonDealHandler == null)
 			seasonDealHandler = new SeasonDealHandler();
 
-		dailyDealHandler.loadDealsFromJson("data/runtime/donation_deals/daily_deals.json");
-		weeklyDealHandler.loadDealsFromJson("data/runtime/donation_deals/weekly_deals.json");
-		seasonDealHandler.loadDealsFromJson("data/runtime/donation_deals/seasonal_deals.json");
+		dailyDealHandler.loadDealsFromJson(new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "runtime/donation_deals/daily_deals.json").getPath());
+		weeklyDealHandler.loadDealsFromJson(new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "runtime/donation_deals/weekly_deals.json").getPath());
+		seasonDealHandler.loadDealsFromJson(new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "runtime/donation_deals/seasonal_deals.json").getPath());
 	}
 
 	public static void shutdown() {

@@ -102,7 +102,7 @@ public class WeeklyDealHandler {
 			currentIndex = (currentIndex + 1) % deals.size();
 			setNewDealExpirationTime();
 			applyCurrentDeal();
-			saveDealsToJson("data/runtime/donation_deals/weekly_deals.json");
+			saveDealsToJson(new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "runtime/donation_deals/weekly_deals.json").getPath());
 
 			scheduleDealExpirationEvent();
 		}
@@ -110,7 +110,7 @@ public class WeeklyDealHandler {
 
 	private void setNewDealExpirationTime() {
 		dealExpirationTime = Instant.now().plus(7, ChronoUnit.SECONDS);
-		saveDealsToJson("data/runtime/donation_deals/weekly_deals.json");
+		saveDealsToJson(new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "runtime/donation_deals/weekly_deals.json").getPath());
 	}
 
 	private void createNewPromoDeal() {

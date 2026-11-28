@@ -10,7 +10,7 @@ import java.nio.file.Paths;
 import java.util.List;
 
 public class RefSystem {
-	private static final String filePath = "data/referral.txt";
+	private static final String filePath = new java.io.File(io.ruin.api.utils.ServerWrapper.dataFolder, "referral.txt").getPath(); // was a bare relative "data/referral.txt": /app/data doesn't exist on prod
 
 	public static boolean hasUsedReferral(Player player) {
 		String playerHwid = player.hwid;
