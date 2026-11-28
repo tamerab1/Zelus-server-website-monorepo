@@ -64,8 +64,20 @@ public final class PerkHub {
 	private static final int LOADOUT_ROW = 653, FIRST_MINI = 654, MINI_STRIDE = 4, MINI_ICON = 2, MINI_LEVEL = 3;
 
 	private static final int SLOTS = 5, LOADOUTS = 5;
-	/** Active slot unlocks: 3 base, the 4th at Perk Tree level 50, the 5th at 75 (PlayerPerkHandler.calculatePlayersTotalPerks). */
-	private static final int[] SLOT_UNLOCK_LEVEL = {0, 0, 0, 50, 75};
+	/**
+	 * Active slot unlocks: 3 base, the 4th at Perk Tree level 50, the 5th at 75, the 6th at 100 (restored 2026-11-21,
+	 * PlayerPerkHandler.calculatePlayersTotalPerks). Slots 1-5 are FIRST_SLOT + k * SLOT_STRIDE, the 6th was appended to
+	 * the window at {@link #SLOT6} (assets/karn_ui ExtendPerks1151).
+	 */
+	private static final int ACTIVE_SLOTS = 6, SLOT6 = 865;
+	private static final int[] SLOT_UNLOCK_LEVEL = {0, 0, 0, 50, 75, 100};
+	/** The inspector's scrolling text (ExtendPerks1151, 2026-11-21: "add a scroll option in the perk inspector"): layer,
+	 *  scrollbar, text; about 28 characters a line, 12 px a line, 37 px visible. */
+	private static final int DESC_SCROLL = 872, DESC_BAR = 873, DESC_TEXT = 874, DESC_HEIGHT = 37, DESC_LINE = 12, DESC_CHARS = 28;
+
+	private static int slotBase(int k) {
+		return k < 5 ? FIRST_SLOT + k * SLOT_STRIDE : SLOT6;
+	}
 
 	/* round 5 (2026-11-14): the window is the user's dark reference art (gold / ivory text) */
 	private static final String GOLD = "<col=f5c55a>", GREY = "<col=a89a88>", WHITE = "<col=e8dcc6>", GREEN = "<col=6fe07a>",
@@ -112,9 +124,9 @@ public final class PerkHub {
 					refresh(p);
 				};
 			}
-			for (int k = 0; k < SLOTS; k++) {
+			for (int k = 0; k < ACTIVE_SLOTS; k++) {
 				int slot = k;
-				h.actions[FIRST_SLOT + k * SLOT_STRIDE + SLOT_ICON] = (SimpleAction) p -> {
+				h.actions[slotBase(k) + SLOT_ICON] = (SimpleAction) p -> {
 					if (p.getPlayerPerkHandler().removeFromActivePerks(p, slot))
 						refresh(p);
 				};
@@ -234,8 +246,8 @@ public final class PerkHub {
 
 		// active slots
 		ps.sendString(INTERFACE, ACTIVE_COUNT, active.size() + " / " + maxSlots);
-		for (int k = 0; k < SLOTS; k++) {
-			int slot = FIRST_SLOT + k * SLOT_STRIDE;
+		for (int k = 0; k < ACTIVE_SLOTS; k++) {
+			int slot = slotBase(k);
 			boolean locked = k >= maxSlots;
 			Perks perk = !locked && k < active.size() ? active.get(k) : null;
 			ps.setHidden(INTERFACE, slot + SLOT_ICON, perk == null);
@@ -392,8 +404,7 @@ public final class PerkHub {
 		if (selected == null) {
 			ps.sendString(INTERFACE, DETAIL_NAME, "Select a perk");
 			ps.sendString(INTERFACE, DETAIL_LEVEL, GREY + "Pick a perk from the list." + END);
-			ps.sendString(INTERFACE, DETAIL_NOW, GREY + "Earn Perk Points by levelling your Perk Tree: talk to the Perk Master for perk tasks." + END);
-			ps.sendString(INTERFACE, DETAIL_NEXT, "");
+			desc(player, GREY + "Earn Perk Points by levelling your Perk Tree: talk to the Perk Master for perk tasks." + END, "");
 			showButton(player, BUTTON_A, null);
 			showButton(player, BUTTON_B, null);
 			return;
@@ -416,8 +427,7 @@ public final class PerkHub {
 				: maxSlots < 5 ? RED + "Needs 5 active slots (Perk Tree Lv 75)" + END
 				: owned == 5 ? GREEN + "Ready: you own a full combination" + END
 				: GREY + "Own and equip all 5 perks of one combination" + END);
-			ps.sendString(INTERFACE, DETAIL_NOW, oneLine(set.perkSet.getPerkSetEffect()));
-			ps.sendString(INTERFACE, DETAIL_NEXT, "Best combo (" + owned + "/5 owned): " + comboNames(best));
+			desc(player, oneLine(set.perkSet.getPerkSetEffect()), GREY + "Best combo (" + owned + "/5 owned): " + comboNames(best) + END);
 			showButton(player, BUTTON_A, owned == 5 ? GREEN + "Equip set" + END : GREY + "Equip set" + END);
 			showButton(player, BUTTON_B, "Combos");
 			return;
@@ -432,8 +442,9 @@ public final class PerkHub {
 			? "Level " + WHITE + level + " / " + max + END + (isActive(player, perk) ? GOLD + "  ·  Equipped" + END : GREEN + "  ·  Owned" + END)
 			: GREY + "Not owned  ·  " + END + (player.hasFreePerkUnlock ? GREEN + "Free level 5 unlock available" + END
 				: "Cost " + WHITE + price(perk) + " Perk Points" + END));
-		ps.sendString(INTERFACE, DETAIL_NOW, clip((owned ? "Now: " : "Lv 1: ") + oneLine(effectAt(perk, level)), 90));
-		ps.sendString(INTERFACE, DETAIL_NEXT, owned && level < max ? GREY + clip("Lv " + (level + 1) + ": " + oneLine(effectAt(perk, level + 1)), 30) + END
+		// the whole effect text now (the inspector scrolls): no more clipping to one line
+		desc(player, (owned ? "Now: " : "Lv 1: ") + oneLine(effectAt(perk, level)), owned && level < max
+			? GREY + "Lv " + (level + 1) + ": " + oneLine(effectAt(perk, level + 1)) + END
 			: owned ? GOLD + "Maximum level reached." + END : "");
 
 		String confirm = s.hubConfirm;
@@ -461,9 +472,8 @@ public final class PerkHub {
 		if (preset.isEmpty()) {
 			ps.setHidden(INTERFACE, LOADOUT_ROW, true);
 			ps.sendString(INTERFACE, DETAIL_LEVEL, GREY + "Empty slot." + END);
-			ps.sendString(INTERFACE, DETAIL_NOW, GREY + "Equip the perks you want, then press Save here to store your"
-				+ " active perks in loadout " + (index + 1) + "." + END);
-			ps.sendString(INTERFACE, DETAIL_NEXT, "");
+			desc(player, GREY + "Equip the perks you want, then press Save here to store your"
+				+ " active perks in loadout " + (index + 1) + "." + END, "");
 			showButton(player, BUTTON_A, null);
 			showButton(player, BUTTON_B, null);
 			showButton(player, BUTTON_C, GREEN + "Save here" + END);
@@ -490,8 +500,7 @@ public final class PerkHub {
 				set = perkSet.perkSet.getPerkSetName();
 		ps.sendString(INTERFACE, DETAIL_LEVEL, perks.size() + " perk" + (perks.size() == 1 ? "" : "s")
 			+ (set == null ? GREY + "  ·  no perk set (see Sets)" + END : GOLD + "  ·  Perk set: " + set + END));
-		ps.sendString(INTERFACE, DETAIL_NOW, "");
-		ps.sendString(INTERFACE, DETAIL_NEXT, "");
+		desc(player, "", ""); // the loadout's mini slots fill the text area
 		showButton(player, BUTTON_A, GREEN + "Load" + END);
 		showButton(player, BUTTON_B, "Clear");
 		showButton(player, BUTTON_C, "Save here");
@@ -827,6 +836,28 @@ public final class PerkHub {
 	 * 13.750000000000002 is rounded to 2 decimals (trailing zeros dropped: 13.75, 25.0 -> 25) and "13.75 %" -> "13.75%".
 	 */
 	/** At most max characters (3 lines of the detail box), cut at a word with "..". */
+	/**
+	 * The inspector's text (now + next, unclipped) in its scroll layer; the scrollbar is sized from an estimate of the
+	 * wrapped line count (about {@link #DESC_CHARS} characters a line). Empty text hides the layer (the loadout preview's
+	 * mini slots sit there).
+	 */
+	private static void desc(Player player, String now, String next) {
+		PacketSender ps = player.getPacketSender();
+		String text = now == null ? "" : now;
+		if (next != null && !next.isEmpty())
+			text += (text.isEmpty() ? "" : "<br><br>") + next;
+		ps.sendString(INTERFACE, DESC_TEXT, text);
+		ps.setHidden(INTERFACE, DESC_SCROLL, text.isEmpty());
+		ps.setHidden(INTERFACE, DESC_BAR, text.isEmpty());
+		int lines = 0;
+		for (String part : text.split("<br>"))
+			lines += Math.max(1, (int) Math.ceil(part.replaceAll("<[^>]*>", "").length() / (double) DESC_CHARS));
+		int contentHeight = lines * DESC_LINE;
+		int count = contentHeight <= DESC_HEIGHT ? 0 : (int) Math.ceil((contentHeight - DESC_HEIGHT / 3D) / 15D);
+		ScrollbarClientScript.create().interfaceId(INTERFACE).containerId(DESC_SCROLL).scrollbarChildId(DESC_BAR)
+			.childrenCount(count).withOrnateGraphics().build().send(player);
+	}
+
 	private static String clip(String text, int max) {
 		if (text == null || text.length() <= max)
 			return text == null ? "" : text;

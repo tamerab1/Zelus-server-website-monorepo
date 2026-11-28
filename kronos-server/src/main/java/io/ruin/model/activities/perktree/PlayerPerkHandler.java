@@ -145,12 +145,15 @@ public class PlayerPerkHandler {
 	// at all (only slots 4/5 have one) -- a base of 2 left slot 3 looking freely available while
 	// still being server-side gated behind level 50, which is what this fixes.
 	public int calculatePlayersTotalPerks(Player player) {
-		int totalPerks = 3;
-		if (player.perkTreeLevel >= 50 && player.perkTreeLevel < 75)
-			totalPerks = 4;
-		else if (player.perkTreeLevel >= 75)
-			totalPerks = 5;
-		return totalPerks;
+		// 3 base, +1 at Perk Tree level 50, 75 and 100 (the level-100 slot was lost in the dbd19c16 rework; restored
+		// 2026-11-21, the Perks window shows the 6th slot - PerkHub.SLOT6)
+		if (player.perkTreeLevel >= 100)
+			return 6;
+		if (player.perkTreeLevel >= 75)
+			return 5;
+		if (player.perkTreeLevel >= 50)
+			return 4;
+		return 3;
 	}
 
 	public List<PerkTasks> getPerksByTier(Player player, PerkTasks.TaskTiers tier, PerkTasks.TaskType type) {
