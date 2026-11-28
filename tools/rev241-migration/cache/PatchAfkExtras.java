@@ -139,7 +139,9 @@ public final class PatchAfkExtras {
 		/* the AFK Partyhat + its placeholder */
 		Map<Integer, byte[]> items = RoundTripDefs.files(dst, 10);
 		byte[] karn = items.get(KARN_HAT);
-		if (karn == null || !new String(karn, StandardCharsets.ISO_8859_1).contains("Karn Partyhat"))
+		String karnName = karn == null ? "" : new String(karn, StandardCharsets.ISO_8859_1);
+		// "Zelus Partyhat" in a full rebuild: the Zelus -> Karn rename (stage 27) runs last
+		if (karn == null || !(karnName.contains("Karn Partyhat") || karnName.contains("Zelus Partyhat")))
 			throw new IllegalStateException("the Karn Partyhat " + KARN_HAT + " is missing");
 		byte[] have = items.get(HAT), havePh = items.get(HAT_PH);
 		if (have != null && !new String(have, StandardCharsets.ISO_8859_1).contains("AFK Partyhat"))

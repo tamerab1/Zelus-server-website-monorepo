@@ -73,7 +73,8 @@ public final class TeleportNexus {
 	}
 
 	/* The destinations of each category, in the order the old interface's pages listed them. */
-	private static final List<Entry> MONSTERS_LIST = list(null, ROCK_CRABS, SAND_CRABS, AMMONITE_CRABS, YAKS, CHICKENS, CHAOS_DRUID,
+	// the Training Area (::train) first (user 2026-11-28: "add train area teleport to the first slot in the monsters teleports")
+	private static final List<Entry> MONSTERS_LIST = list(null, TRAINING_AREA, ROCK_CRABS, SAND_CRABS, AMMONITE_CRABS, YAKS, CHICKENS, CHAOS_DRUID,
 		EXPERIMENTS, CATALYSTS, SHAMANS, VYREWATCH_SENTINELS, BASILISK_KNIGHTS, ARMOURED_ZOMBIES, ELITE_VOID_ISLAND, THE_SCAR, THE_SCAR_GROWTH);
 	private static final List<Entry> BOSSES_LIST = list(null, RELIQUARY, SOLARMANE, SYLVAROTH, CINDERMAW, MAD_ANGEL, GWD, VORKATH, ZULRAH, GALVEK, CORP, KQ, DKS, KRAKEN, HYDRA, CERBERUS,
 		SMOKE_DEVIL, SIRE, VENENATIS, CALLISTO, VETION, KBD, GIANT_MOLE, SKOTIZO, DEMONIC_GORILLA, ARGENTAVIS, NEX, NIGHTMARE,
@@ -121,6 +122,7 @@ public final class TeleportNexus {
 	 * interface model shows one cache model), so e.g. Barrows shows Ahrim: Dharok is 6 armour models.
 	 */
 	private static final java.util.Map<ServerTeleports, Integer> FALLBACK_NPC = new java.util.EnumMap<>(java.util.Map.of(
+		TRAINING_AREA, 2668,           // a Combat dummy (one model)
 		BARROWS, 1672,                 // Ahrim the Blighted
 		TOMBS_OF_AMASCUT, 11753,       // Elidinis' Warden
 		FRACTURED_ARCHIVE, 16677,      // Ocellus (phase 3, one model)

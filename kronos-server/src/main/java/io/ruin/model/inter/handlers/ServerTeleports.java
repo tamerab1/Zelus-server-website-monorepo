@@ -427,6 +427,7 @@ public enum ServerTeleports {
 	SHILO_VILLAGE("Shilo Village", new Position(2852, 2957, 0), null, "Shilo Village Teleport.", "", "", 0, 0),
 	POLLNIVNEACH("Pollnivneach", new Position(3359, 2969, 0), null, "Pollnivneach Teleport.", "", "", 0, 0),
 	LUNAR_ISLE("Lunar Isle", new Position(2099, 3914, 0), null, "Lunar Isle Teleport.", "", "", 0, 0),
+	TRAINING_AREA("Training Area", new Position(2707, 5348, 0), new Item[]{}, "Karn's training area: Training Guards for combat XP and drops, combat dummies to test your damage.", "Beginner", "", 0, 0),
 	ROCK_CRABS("Rock crabs", new Position(2674, 3710, 0), new Item[]{new Item(995, 500000)}, "Low level training location.", "", "", 4400, 130),
 	SAND_CRABS("Sand crabs", new Position(1719, 3465, 0), new Item[]{new Item(995, 500000)}, "Low-mid level training location.", "", "", 31184, 1310),
 	AMMONITE_CRABS("Ammonite crabs", new Position(3720, 3873, 0), new Item[]{new Item(995, 500000)}, "Mid-high level training location.", "", "", 33281, 1310),
