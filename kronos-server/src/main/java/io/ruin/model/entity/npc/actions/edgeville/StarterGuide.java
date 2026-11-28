@@ -345,10 +345,19 @@ public class StarterGuide {
 			e.delay(1);
 			player.face(Direction.NORTH); // tour stop: face the feature
 			player.dialogue(new NPCDialogue(WARDEN_NPC,
-					"And this portal leads to the AFK Sanctuary, Karn's own AFK skilling island. Every vote you claim gives you AFK time, and the AFK Master here sells more for vote points."));
+					"And this portal leads to the AFK Sanctuary, Karn's own AFK skilling island. Every vote you claim gives you AFK time, and the AFK Master here sells more for vote points. Let me show you."));
+			e.waitForDialogue(player);
+			e.delay(1);
+			// ...and the island itself: the arrival plaza, looking north up the avenue at the stations (user 2026-11-28:
+			// "make a scene showing the afk zone too")
+			player.getMovement().teleport(1247, 4688, 0);
+			e.delay(1);
+			player.face(Direction.NORTH); // tour stop: face the feature
+			player.dialogue(new NPCDialogue(WARDEN_NPC,
+					"Welcome to the AFK Sanctuary! Click any station at level 50 and your character keeps training on its own, even while you're away, earning XP and AFK tokens. No tools or supplies needed."));
 			e.waitForDialogue(player);
 			player.dialogue(new NPCDialogue(WARDEN_NPC,
-					"Click a station there at level 50 and your character keeps training on its own, even while you're away, earning XP and AFK tokens. Spend the tokens in the AFK Master's shop. Use ::afk to get there from anywhere."));
+					"Every 25 minutes a Fallen Astral Core lands in the middle court: siphon it for triple tokens. Spend your tokens in the AFK Master's shop, and use ::afk to come back here from anywhere."));
 			e.waitForDialogue(player);
 			e.delay(1);
 			player.getMovement().teleport(3115, 3488, 0);
