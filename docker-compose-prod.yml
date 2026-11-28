@@ -183,6 +183,8 @@ services:
             # shared VOTE_CALLBACK_SECRET can't validate both at once.
             RUNELOCUS_VOTE_CALLBACK_SECRET: ${RUNELOCUS_VOTE_CALLBACK_SECRET}
             RSPSLIST_VOTE_CALLBACK_SECRET: ${RSPSLIST_VOTE_CALLBACK_SECRET}
+            # rsps.org's "Callback Secret" (2026-11-28); unset = every rsps.org ping is refused (503).
+            RSPSORG_VOTE_CALLBACK_SECRET: ${RSPSORG_VOTE_CALLBACK_SECRET}
             # RuneRank's signed vote webhook (POST /api/vote/runerank, 2026-10-21): the HMAC signing secret from
             # their dashboard; unset = every RuneRank vote is refused (503). The server id has a default in main.py.
             RUNERANK_API_SECRET: ${RUNERANK_API_SECRET}
