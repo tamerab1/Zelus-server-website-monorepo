@@ -71,7 +71,7 @@ public enum Style {
 		var availableIdentityKits = this.availableIdentityKits(male);
 
 		int nextIdentityKitIndex = currentIdentityKitIndex + increment;
-		if (nextIdentityKitIndex >= availableIdentityKits.size() - 1) {
+		if (nextIdentityKitIndex >= availableIdentityKits.size()) { // was size() - 1: the last style was never reachable
 			nextIdentityKitIndex = 0;
 		} else if (nextIdentityKitIndex < 0) {
 			nextIdentityKitIndex = availableIdentityKits.size() - 1;

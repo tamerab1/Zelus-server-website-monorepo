@@ -65,6 +65,14 @@ public class IdentityKit {
 			models = new int[i_7_];
 			for (int i_8_ = 0; i_8_ < i_7_; i_8_++)
 				models[i_8_] = stream.readUnsignedShort();
+		} else if (i == 5) {
+			// rev 241: the models as 32-bit ids (every kit uses this, not op 2). Not reading it left the bytes in the
+			// stream, so the model count read as another op 1 and overwrote bodyPartId: kits landed in the wrong
+			// character-creator lists and Head could pick a torso / legs kit (beta 2026-11-28: "the character get broken")
+			int n = stream.readUnsignedByte();
+			models = new int[n];
+			for (int k = 0; k < n; k++)
+				models[k] = stream.readInt();
 		} else if (i == 3)
 			nonSelectable = true;
 		else if (i == 40) {
@@ -85,6 +93,8 @@ public class IdentityKit {
 			}
 		} else if (i >= 60 && i < 70)
 			chatheadModels[i - 60] = stream.readUnsignedShort();
+		else if (i >= 70 && i < 80) // rev 241: the chathead models as 32-bit ids
+			chatheadModels[i - 70] = stream.readInt();
 	}
 
 	@Override
