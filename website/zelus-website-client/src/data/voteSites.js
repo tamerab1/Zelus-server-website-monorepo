@@ -15,6 +15,15 @@
  *   - RSPS-List: the `u=` parameter from your listing's vote link
  */
 
+/**
+ * RuneList (2026-11-29): the listing id from the RuneList dashboard (the number in
+ * runelist.io/toplist/server/<id>/...), baked in at build time from VITE_RUNELIST_SERVER_ID
+ * (GitHub variable VITE_RUNELIST_SERVER_ID for production). Until it is set, the RuneList card is hidden.
+ * "karn" is the listing's custom vote word; RuneList's callback goes to api.karnps.com/callback/runelist.
+ */
+export const RUNELIST_SERVER_ID = (import.meta.env.VITE_RUNELIST_SERVER_ID ?? '').trim();
+const RUNELIST_VOTE_WORD = 'karn';
+
 const VOTE_SITES = [
   {
     id:       'RUNELOCUS',
@@ -100,6 +109,21 @@ const VOTE_SITES = [
       'Donator rank bonus points',
     ],
   },
+  ...(RUNELIST_SERVER_ID ? [{
+    id:       'RUNELIST',
+    name:     'RuneList',
+    tagline:  'RSPS Toplist',
+    icon:     '📈',
+    // https://runelist.io/toplist/server/{SERVER_ID}/{vote word}/{username}; the name comes back on RuneList's callback
+    buildUrl: (username) =>
+      `https://runelist.io/toplist/server/${RUNELIST_SERVER_ID}/${RUNELIST_VOTE_WORD}/${encodeURIComponent(username)}`,
+    // Matches VoteHandler.grantClaimedVotes (RUNELIST = +1).
+    votePoints: 1,
+    rewards: [
+      '1 Vote Point',
+      'Donator rank bonus points',
+    ],
+  }] : []),
 ];
 
 export default VOTE_SITES;

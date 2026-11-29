@@ -16,7 +16,7 @@ import bcrypt
 import stripe as _stripe
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -877,8 +877,8 @@ def check_game_username(request: Request, username: str):
 # (see below) promotes that row to status="pending" (claimable in-game via
 # ::claimvote). This closes the exploit where a player could claim vote
 # credit without actually voting.
-VALID_SITES          = {"RUNELOCUS", "RSPS_LIST", "RUNERANK", "RSPS_ORG"}
-VOTE_POINTS_BY_SITE  = {"RUNELOCUS": 2, "RSPS_LIST": 2, "RUNERANK": 1, "RSPS_ORG": 1}
+VALID_SITES          = {"RUNELOCUS", "RSPS_LIST", "RUNERANK", "RSPS_ORG", "RUNELIST"}
+VOTE_POINTS_BY_SITE  = {"RUNELOCUS": 2, "RSPS_LIST": 2, "RUNERANK": 1, "RSPS_ORG": 1, "RUNELIST": 1}
 
 @app.post("/vote/submit", status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/minute")
@@ -1162,6 +1162,120 @@ def vote_callback_query_secret(site: str, request: Request, db: Session = Depend
 @limiter.limit("120/minute")
 def vote_callback_path_secret(site: str, secret: str, request: Request, db: Session = Depends(get_db)):
     return _handle_vote_callback(site, secret, request, db)
+
+
+# ─── /callback/runelist ─────────────────────────────────────────────────────────
+# RuneList (runelist.io, 2026-11-29). The callback URL registered on the listing is
+#   https://api.karnps.com/callback/runelist
+# RuneList publishes no callback spec we could read, so this accepts every shape it might use: GET or POST (query,
+# form or JSON), the player's name in user / username / userid / player / callback / incentive / u, or as a path
+# segment (/callback/runelist/<name>); an explicit voted=0 is ignored. Registering the URL as
+#   https://api.karnps.com/callback/runelist?user=
+# (RuneList appends the name) is the safest form.
+# Anti-abuse: RuneList documents no secret, so by default a RuneList ping only CONFIRMS a vote the player started
+# on karnps.com (the RUNELIST row /vote/submit wrote, with its 12-hour per-name and per-IP cooldown) -- a bare
+# ping never creates a vote, so a spoofed request can't farm points. If a secret (RUNELIST_VOTE_CALLBACK_SECRET,
+# checked against ?secret= or the X-Callback-Secret header) or source IPs (RUNELIST_CALLBACK_IPS, comma list) are
+# set, they are enforced too, and a valid secret lets the ping create the vote like the other secret-checked sites.
+# Always answers 200 with a short plain-text body so RuneList never retries.
+RUNELIST_VOTE_CALLBACK_SECRET = os.getenv("RUNELIST_VOTE_CALLBACK_SECRET", "")
+RUNELIST_CALLBACK_IPS = {ip.strip() for ip in os.getenv("RUNELIST_CALLBACK_IPS", "").split(",") if ip.strip()}
+_RUNELIST_NAME_PARAMS = ("user", "username", "userid", "player", "callback", "incentive", "u", "name")
+
+
+def _clean_runelist_name(raw: str | None) -> str | None:
+    """Trim, turn underscores / '+' / %20 leftovers into spaces, collapse runs; a valid in-game name or None."""
+    import re
+    if not raw:
+        return None
+    name = re.sub(r"[_+]", " ", str(raw)).strip()
+    name = re.sub(r"\s+", " ", name)
+    if not re.fullmatch(r"[A-Za-z0-9 \-]{1,12}", name):
+        return None
+    return name
+
+
+async def _runelist_callback(request: Request, path_name: str | None, db: Session):
+    params = dict(request.query_params)
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                params.update({k: str(v) for k, v in body.items() if v is not None})
+        except Exception:
+            try:
+                params.update({k: str(v) for k, v in (await request.form()).items()})
+            except Exception:
+                pass
+    source_ip = _get_real_client_ip(request)
+    log.info("vote_callback: received site='runelist' method=%s ip=%s path_name=%r params=%s",
+             request.method, source_ip, path_name, {k: v for k, v in params.items() if k != "secret"})
+
+    if RUNELIST_CALLBACK_IPS and source_ip not in RUNELIST_CALLBACK_IPS:
+        log.warning("vote_callback: rejected RUNELIST ping from unlisted ip %s", source_ip)
+        return PlainTextResponse("Ignored", status_code=200)
+    secret_ok = False
+    if RUNELIST_VOTE_CALLBACK_SECRET:
+        given = params.get("secret") or request.headers.get("X-Callback-Secret") or ""
+        if not hmac.compare_digest(given, RUNELIST_VOTE_CALLBACK_SECRET):
+            log.warning("vote_callback: rejected RUNELIST ping with bad/missing secret from %s", source_ip)
+            return PlainTextResponse("Ignored", status_code=200)
+        secret_ok = True
+
+    voted = params.get("voted")
+    if voted is not None and voted.strip().lower() not in ("1", "true", "yes"):
+        log.info("vote_callback: RUNELIST reported voted=%s -- no credit", voted)
+        return PlainTextResponse("OK", status_code=200)
+
+    raw = path_name
+    if not raw:
+        for key in _RUNELIST_NAME_PARAMS:
+            if params.get(key):
+                raw = params[key]
+                break
+    name = _clean_runelist_name(raw)
+    if not name:
+        log.info("vote_callback: RUNELIST ping without a usable player name (%r)", raw)
+        return PlainTextResponse("OK", status_code=200)
+    if not _game_username_exists(name):
+        log.warning("vote_callback: RUNELIST pinged for unknown character '%s' -- ignoring", name)
+        return PlainTextResponse("OK", status_code=200)
+
+    reported_ip = params.get("ip") or params.get("userip") or source_ip
+    try:
+        if not secret_ok:
+            # no secret: only confirm a vote the player started on karnps.com within the cooldown window
+            from sqlalchemy import func as sa_func
+            cutoff = datetime.utcnow() - timedelta(hours=VOTE_COOLDOWN_HOURS)
+            started = (
+                db.query(models.Vote)
+                .filter(sa_func.lower(models.Vote.game_username) == name.lower(),
+                        models.Vote.site_name == "RUNELIST",
+                        models.Vote.created_at >= cutoff)
+                .first()
+            )
+            if started is None:
+                log.warning("vote_callback: RUNELIST ping for '%s' with no vote started on karnps.com -- ignoring", name)
+                return PlainTextResponse("OK", status_code=200)
+        result = _confirm_vote("RUNELIST", name, reported_ip, db)
+    except OperationalError:
+        log.error("vote_callback: RUNELIST ping for '%s' -- database unavailable", name)
+        return PlainTextResponse("Retry", status_code=503)
+    return PlainTextResponse("Vote recorded" if result.get("status") == "confirmed" else "OK", status_code=200)
+
+
+@app.get("/callback/runelist")
+@app.post("/callback/runelist")
+@limiter.limit("120/minute")
+async def vote_callback_runelist(request: Request, db: Session = Depends(get_db)):
+    return await _runelist_callback(request, None, db)
+
+
+@app.get("/callback/runelist/{name}")
+@app.post("/callback/runelist/{name}")
+@limiter.limit("120/minute")
+async def vote_callback_runelist_path(name: str, request: Request, db: Session = Depends(get_db)):
+    return await _runelist_callback(request, name, db)
 
 
 # ─── POST /api/vote/runerank ───────────────────────────────────────────────────
