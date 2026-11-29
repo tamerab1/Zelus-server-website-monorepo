@@ -87,6 +87,7 @@ jobs:
           build-args: |
             VITE_API_URL=${{ vars.VITE_API_URL_PROD }}
             VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY_PROD }}
+            VITE_RUNELIST_SERVER_ID=${{ vars.VITE_RUNELIST_SERVER_ID }}
       - uses: docker/build-push-action@v6
         with:
           context: website/zelus-website-api
