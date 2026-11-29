@@ -107,6 +107,8 @@ public class VoteHandler {
 				points += 1;
 			} else if (site.equalsIgnoreCase("RSPS_ORG")) { // 2026-11-28: rsps.org, website /api/vote/callback/rspsorg
 				points += 1;
+			} else if (site.equalsIgnoreCase("RUNELIST")) { // 2026-11-29: RuneList, website /callback/runelist
+				points += 1;
 			}
 		}
 		if (newlyClaimed == 0) {
