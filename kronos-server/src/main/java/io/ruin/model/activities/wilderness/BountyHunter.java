@@ -124,8 +124,6 @@ public class BountyHunter {
 	/** Probability of upgrading to the next tier on a target kill (index = tier - 1). */
 	private static final int[] UPGRADE_CHANCE = { 70, 60, 50, 45, 40, 38, 36, 34, 32, 30 };
 
-	/** Base BH points awarded per target kill. */
-	private static final int BASE_BH_POINTS = 3;
 
 	private static int emblemTier(int itemId) {
 		for (int i = 0; i < EMBLEM_IDS.length; i++) {
@@ -241,8 +239,12 @@ public class BountyHunter {
 			removeTarget();
 			if (pKiller != null && pKiller.getUserId() == target.getUserId()) {
 				long ms = System.currentTimeMillis();
-				player.getBountyHunter().penaltyEnd = ms + 360000; //6 minutes (same as rs)
-				pKiller.getBountyHunter().penaltyEnd = ms + 60000; //1 minute
+				// 2026-11-29 PK Phase 1: next-target cooldowns shorten with donator rank (killer 60s..10s, victim
+				// 2min..30s; the victim's was a flat 6 minutes, which emptied the target pool). The same pair still
+				// can't be matched again for 10 minutes (recentTargets).
+				long victimCd = PkRewards.bhVictimCooldownMs(player), killerCd = PkRewards.bhKillerCooldownMs(pKiller);
+				player.getBountyHunter().penaltyEnd = ms + victimCd;
+				pKiller.getBountyHunter().penaltyEnd = ms + killerCd;
 
 				// --- Killstreak & BH points ---
 				pKiller.bhKillstreak++;
@@ -250,13 +252,16 @@ public class BountyHunter {
 				// Reset killed player's killstreak
 				player.bhKillstreak = 0;
 
-				int totalPoints = BASE_BH_POINTS + Math.min(pKiller.bhKillstreak - 1, 7); // +0 to +7 streak bonus
+				// was 3 + streak (max 10) against a shop where a Fang costs 30,000 -- now 50 + 10/streak kill (max +150),
+				// x donator, x2 on ::doublepkp / Double PKP Weekend (PkRewards)
+				int totalPoints = PkRewards.bhPoints(pKiller, pKiller.bhKillstreak);
 				pKiller.UpdateBountyPoints(totalPoints);
 
 				pKiller.sendMessage("<col=ffd700>[Bounty Hunter]</col> <col=ffffff>You killed your target and earned <col=ffd700>"
 					+ totalPoints + "</col> <col=ffffff>BH points. Killstreak: <col=ff8c00>" + pKiller.bhKillstreak
 					+ "</col> <col=ffffff>— Total: <col=ffd700>" + pKiller.GetBountyPoints());
-				pKiller.sendFilteredMessage("Next target in: <col=ff0000>1 minute");
+				pKiller.sendFilteredMessage("Next target in: <col=ff0000>" + (killerCd / 1000) + " seconds");
+				player.sendFilteredMessage("Next target in: <col=ff0000>" + (victimCd / 1000) + " seconds");
 
 				// --- Upgrade killer's emblem (probability-based) ---
 				Item killerEmblem = findHighestEmblem(pKiller);
@@ -367,13 +372,15 @@ public class BountyHunter {
 			return false;
 		if (player.getUserId() == searching.getUserId())
 			return false;
-		if (player.getIpInt() == searching.getIpInt())
+		// ::pktest on a DEV world skips the same-IP / same-PC / friend checks so two local accounts can be targets
+		boolean testMode = PkRewards.identityChecksOff();
+		if (!testMode && player.getIpInt() == searching.getIpInt())
 			return false;
 		// friends (either way) or clan-mates
-		if (friendLink.test(player, searching) || friendLink.test(searching, player) || clanLink.test(player, searching))
+		if (!testMode && (friendLink.test(player, searching) || friendLink.test(searching, player) || clanLink.test(player, searching)))
 			return false;
 		// same computer (alts on another connection)
-		if (player.hwid != null && !player.hwid.isEmpty() && player.hwid.equals(searching.hwid))
+		if (!testMode && player.hwid != null && !player.hwid.isEmpty() && player.hwid.equals(searching.hwid))
 			return false;
 		// combat bracket by depth: the shallower of the two Wilderness levels, between 3 and 15
 		int bracket = Math.max(3, Math.min(15, Math.min(player.wildernessLevel, searching.wildernessLevel)));
@@ -385,7 +392,7 @@ public class BountyHunter {
 			return false;
 		if (hasPenalty(ms))
 			return false;
-		return !recentTargets.contains(searching.getUserId(), ms, 10L);
+		return testMode || !recentTargets.contains(searching.getUserId(), ms, 10L);
 	}
 
 	private void target(Player pTarget, long ms) {

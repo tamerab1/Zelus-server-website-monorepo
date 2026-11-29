@@ -127,7 +127,7 @@ public final class QuestDashboards {
 					row("Server time", p -> Server.getTime()),
 					row("Daily reset", p -> untilDailyReset())),
 			List.of(row("Double XP", p -> onOff(World.doubleExpActive || World.xpMultiplier == 2)),
-					row("Double PK points", p -> onOff(World.doublePkp)),
+					row("Double PK points", p -> onOff(World.doublePkp || io.ruin.model.activities.wilderness.PkRewards.weekendActive)),
 					row("Double slayer pts", p -> onOff(World.doubleSlayer)),
 					row("Double pest pts", p -> onOff(World.doublePest))),
 			// World bosses (inert rows: no click, BuildDashboardInterfaces Section.inert)

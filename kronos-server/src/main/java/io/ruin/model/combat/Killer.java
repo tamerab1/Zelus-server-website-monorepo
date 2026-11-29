@@ -8,6 +8,7 @@ import io.ruin.cache.Icon;
 import io.ruin.model.World;
 import io.ruin.model.activities.tasks.DailyTask;
 import io.ruin.model.activities.wilderness.Hotspot;
+import io.ruin.model.activities.wilderness.PkRewards;
 import io.ruin.model.activities.wilderness.ResourceArea;
 import io.ruin.model.activities.wilderness.StaffBounty;
 import io.ruin.model.entity.player.Player;
@@ -74,7 +75,8 @@ public class Killer {
 		 * Farming checks
 		 */
 		long ms = System.currentTimeMillis();
-		if (player.getIpInt() == pKilled.getIpInt()) //don't reward bm for killing someone on your same ip
+		boolean testMode = PkRewards.identityChecksOff(); // ::pktest on a DEV world only
+		if (!testMode && player.getIpInt() == pKilled.getIpInt()) //don't reward bm for killing someone on your same ip
 			return;
 		// 5-minute repeat-victim cooldown, everywhere: it used to be skipped in EDGEVILLE_FARM_SKIP_BOUNDS (Edge low
 		// wilderness), which let two players kill-trade there for unlimited blood money and PK points (2026-10-15)
@@ -82,33 +84,11 @@ public class Killer {
 			|| player.bmUserLogs.contains(pKilled.getUserId(), ms, 5L);
 		player.bmIpLogs.add(pKilled.getIpInt(), ms);
 		player.bmUserLogs.add(pKilled.getUserId(), ms);
-		if (logged)
+		if (logged && !testMode)
 			return;
 
 
 		VarPlayerRepository.SPECIAL_ENERGY.set(player, 1000);
-		// PK points per kill by donator rank. Noble, Gold and Supreme were missing from this chain and fell back to the
-		// base 4 -- less than Elite (2026-10-15)
-		int pkpReward = 4;
-		if (player.isRegularDonator())
-			pkpReward = 5;
-		else if (player.isSuperDonator())
-			pkpReward = 6;
-		else if (player.isEliteDonator() || player.isNobleDonator())
-			pkpReward = 7;
-		else if (player.isGoldDonator() || player.isPlatinumDonator())
-			pkpReward = 8;
-		else if (player.isLegendaryDonator())
-			pkpReward = 9;
-		else if (player.isSupremeDonator())
-			pkpReward = 10;
-		if (player.getIpInt() != pKilled.getIpInt()) {
-			player.updatePKPoints(pkpReward);
-			player.sendMessage("<shad=000000><col=BA0000>[PK Points]</shad> <col=0C2AC1>You earn <col=C10CB9>(+" + pkpReward + ") pk points <col=0C2AC1>after killing <col=0C2AC1>"
-				+ pKilled.getName() + "<col=0C2AC1>! You now have <col=0C2AC1>" + player.getPKPoints() + " PKP<col=0C2AC1>!");
-		} else {
-			player.sendMessage("You earn no PKP for killing someone with the same IP as you.");
-		}
 
 		/*
 		 * Increment killer kills & spree.
@@ -116,6 +96,15 @@ public class Killer {
 		VarPlayerRepository.PVP_KILLS.increment(player, 1);
 		io.ruin.model.activities.scoreboard.Scoreboard.onPvpKill(player, pKilled);
 		int killerSpree = ++player.currentKillSpree;
+
+		// PK points (2026-11-29, PK Phase 1): by the victim's risk + shutdown + own streak, x donator, x2 hotspot,
+		// x2 ::doublepkp / Double PKP Weekend, capped -- see PkRewards. Was a flat 4-10 and ignored ::doublepkp.
+		// A rental-preset kill (presetKill) keeps its own flat PRESET_KILL_PKP_REWARD from PvpPresetManager instead.
+		if (!presetKill) {
+			PkRewards.Payout payout = PkRewards.pkp(player, pKilled, killerSpree, pKilled.currentKillSpree);
+			player.updatePKPoints(payout.total);
+			player.sendMessage(PkRewards.describe(payout, pKilled, player.getPKPoints()));
+		}
 		if (killerSpree > player.highestKillSpree)
 			player.highestKillSpree = killerSpree;
 		if (killerSpree >= 5 && killerSpree % 5 == 0) // website Live Game Feed: milestones only (5, 10, 15, ...)

@@ -194,7 +194,7 @@ public final class WelcomeScreen {
 			bonus.add("Double XP");
 		if (World.doubleSlayer)
 			bonus.add("Double Slayer");
-		if (World.doublePkp)
+		if (World.doublePkp || io.ruin.model.activities.wilderness.PkRewards.weekendActive)
 			bonus.add("Double PKP");
 		lines.add(bonus.isEmpty() ? "Hotspot: " + io.ruin.model.activities.wilderness.Hotspot.ACTIVE.name
 				: RED + String.join(", ", bonus) + " active!" + END);

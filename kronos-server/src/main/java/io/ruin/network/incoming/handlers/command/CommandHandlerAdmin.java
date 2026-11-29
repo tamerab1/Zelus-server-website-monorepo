@@ -115,6 +115,20 @@ public class CommandHandlerAdmin {
 				return true;
 			}
 
+			// ::pktest -- DEV worlds only: let two of your own accounts (same IP / PC) be BH targets and pay kill rewards,
+			// and drop the 5-minute same-victim cooldown, so PK rewards can be tested locally. Off at boot. 2026-11-29
+			case "pktest": {
+				if (!World.isDev()) {
+					player.sendMessage("::pktest only works on a DEV world.");
+					return true;
+				}
+				io.ruin.model.activities.wilderness.PkRewards.devTestMode = !io.ruin.model.activities.wilderness.PkRewards.devTestMode;
+				player.sendMessage("PK test mode " + (io.ruin.model.activities.wilderness.PkRewards.devTestMode
+					? "<col=00ff00>ON</col>: same-IP/PC accounts can be targets and pay PKP, no repeat-victim cooldown."
+					: "<col=ff0000>OFF</col>: normal anti-farm rules."));
+				return true;
+			}
+
 			// ::starterui -- preview the new-player path-select screen (1150); Confirm does nothing on a set-up account
 			case "starterui": {
 				io.ruin.model.tutorial.StarterSelectInterface.open(player);

@@ -37,17 +37,21 @@ public class KillValidationPipeline {
 	}
 
 	private static String reject(Killer killer, Player pKiller, Player pKilled) {
-		if (sameHwid(pKiller, pKilled)) {
-			return "Killer and victim share a HWID (current or historical).";
-		}
-		if (pKiller.getIpInt() == pKilled.getIpInt()) {
-			return "Killer and victim share an IP address.";
-		}
-		if (sameSubnet(pKiller, pKilled)) {
-			if (EconomyConfig.hardBlockSameSubnet) {
-				return "Killer and victim are on the same /24 subnet.";
+		// ::pktest on a DEV world: skip only the identity checks, so two local accounts can test PK rewards
+		boolean testMode = io.ruin.model.activities.wilderness.PkRewards.identityChecksOff();
+		if (!testMode) {
+			if (sameHwid(pKiller, pKilled)) {
+				return "Killer and victim share a HWID (current or historical).";
 			}
-			AuditLogger.logRejectedKill(killer, pKilled, "[flagged, not blocked] same /24 subnet as victim");
+			if (pKiller.getIpInt() == pKilled.getIpInt()) {
+				return "Killer and victim share an IP address.";
+			}
+			if (sameSubnet(pKiller, pKilled)) {
+				if (EconomyConfig.hardBlockSameSubnet) {
+					return "Killer and victim are on the same /24 subnet.";
+				}
+				AuditLogger.logRejectedKill(killer, pKilled, "[flagged, not blocked] same /24 subnet as victim");
+			}
 		}
 
 		int maxHp = pKilled.getStats().get(StatType.Hitpoints).fixedLevel;
