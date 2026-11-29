@@ -719,6 +719,48 @@ public final class Loggers extends DatabaseUtils {
 		return item.getAmount() * price;
 	}
 
+	/**
+	 * One line per settled gamble (flower poker, dice duel, blackjack...) in runtime/logs/gamble/gamble.json, so staff can
+	 * check a scam report: who won, who lost, what the pot was (item id -> amount) and when. 2026-11-29
+	 */
+	public static long logGamble(Player winner, Player loser, Map<Integer, Long> pot) {
+		Map<String, Object> entry = new HashMap<>();
+		entry.put("time", System.currentTimeMillis());
+		entry.put("winner_id", winner.getUserId());
+		entry.put("winner", winner.getName());
+		entry.put("winner_ip", winner.getIp());
+		entry.put("loser_id", loser.getUserId());
+		entry.put("loser", loser.getName());
+		entry.put("loser_ip", loser.getIp());
+		Map<String, Long> items = new HashMap<>();
+		long value = 0;
+		for (Map.Entry<Integer, Long> e : pot.entrySet()) {
+			if (e.getKey() == null || e.getValue() == null)
+				continue;
+			items.put(String.valueOf(e.getKey()), e.getValue());
+			value += getWealth(new Item(e.getKey(), (int) Math.min(Integer.MAX_VALUE, e.getValue())));
+		}
+		entry.put("pot", items);
+		entry.put("pot_value", value);
+		writeLog(rootDir().resolve("gamble"), "gamble.json", entry);
+		return value;
+	}
+
+	/** One line per Karn Casino house game (dice / mines) in runtime/logs/gamble/house.json. 2026-11-29 */
+	public static void logHouseGame(Player player, String game, String currency, long stake, long payout, String detail) {
+		Map<String, Object> entry = new HashMap<>();
+		entry.put("time", System.currentTimeMillis());
+		entry.put("user_id", player.getUserId());
+		entry.put("player", player.getName());
+		entry.put("ip", player.getIp());
+		entry.put("game", game);
+		entry.put("currency", currency);
+		entry.put("stake", stake);
+		entry.put("payout", payout);
+		entry.put("detail", detail);
+		writeLog(rootDir().resolve("gamble"), "house.json", entry);
+	}
+
 	private static void writeLog(Path directoryPath, String fileName, Map<String, Object> entry) {
 		Server.executeAsync(() -> {
 			try {

@@ -189,9 +189,10 @@ public class CommandHandlerRegular {
 
 			case "gamble":
 			case "gamblezone":
-			case "gambling": {
-				player.getMovement().teleport(3123, 3480, 0);
-				player.sendMessage("Welcome to the Gambling Zone!");
+			case "gambling":
+			case "casino": {
+				// 2026-11-29: the Karn Casino island (500 total level + 2 hours played; CasinoZone)
+				io.ruin.model.activities.casino.CasinoZone.travelIn(player);
 				return true;
 			}
 
@@ -595,9 +596,9 @@ public class CommandHandlerRegular {
 				player.getMovement().teleport(3329, 4751, 0);
 				return true;
 			}
-			case "casino":
 			case "blackjack21": {
-				io.ruin.model.content.casino.CasinoBlackjackInterface.open(player);
+				// 2026-11-29: blackjack is played at the Karn Casino's tables (casino rules apply); ::casino goes to the island
+				io.ruin.model.activities.casino.CasinoZone.openBlackjack(player);
 				return true;
 			}
 			case "scoreboard":
@@ -619,9 +620,17 @@ public class CommandHandlerRegular {
 				io.ruin.model.content.capeforge.CapeForge.open(player);
 				return true;
 			}
+			case "hotspot": {
+				// 2026-11-29: the hotspot rotates every 30 min now -- say where it is and when it moves
+				io.ruin.model.activities.wilderness.Hotspot hs = io.ruin.model.activities.wilderness.Hotspot.ACTIVE;
+				long mins = Math.max(1, (io.ruin.model.activities.wilderness.Hotspot.nextMoveAt - System.currentTimeMillis()) / 60_000L);
+				player.sendMessage("<col=ff4500>Wilderness hotspot: " + hs.name + "</col> (double PK points) -- moves in " + mins + " min."
+					+ (World.doublePkp || io.ruin.model.activities.wilderness.PkRewards.weekendActive ? " <col=ff4500>Double PKP is also active!</col>" : ""));
+				io.ruin.model.activities.wilderness.EdgevillePvpRewards.open(player);
+				return true;
+			}
 			case "pvprewards":
 			case "edgepvp":
-			case "hotspot":
 			case "bhrewards": {
 				io.ruin.model.activities.wilderness.EdgevillePvpRewards.open(player);
 				return true;

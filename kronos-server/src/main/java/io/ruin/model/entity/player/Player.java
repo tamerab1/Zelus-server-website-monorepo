@@ -4300,6 +4300,7 @@ public class Player extends PlayerAttributes {
 	private void finish() {
 		try {
 			io.ruin.model.activities.afk.AfkZone.onLogout(player); // ends the AFK session, remembers it for auto-resume
+			io.ruin.model.activities.casino.MinesGame.onLogout(player); // a live Mines board is cashed out / refunded (2026-11-29)
 			MapListener.onLogout(player);
 			// Safety-net sweep so no loyalty title achievement is missed even if its underlying
 			// category has no dedicated trigger (see LoyaltyTitleManager#checkAllUnlocks).

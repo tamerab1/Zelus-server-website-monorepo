@@ -41,7 +41,8 @@ public class BlackjackSession {
 	private final List<BlackjackHand> hands = new ArrayList<>(2);
 	private final BlackjackHand dealer = new BlackjackHand(0);
 
-	private BlackjackCurrency currency = BlackjackCurrency.DONATOR_POINTS;
+	// 2026-11-29: Karn Casino house games take in-game currency only (Platinum tokens / PK points), never Donator points
+	private BlackjackCurrency currency = BlackjackCurrency.PLATINUM_TOKENS;
 	private Stage stage = Stage.BETTING;
 	private int betAmount = DEFAULT_BET;
 	private int activeHand;
@@ -156,8 +157,8 @@ public class BlackjackSession {
 			return;
 		}
 		player.dialogue(new OptionsDialogue("Please select a currency to bet:",
-				currencyOption(player, BlackjackCurrency.DONATOR_POINTS),
 				currencyOption(player, BlackjackCurrency.PLATINUM_TOKENS),
+				currencyOption(player, BlackjackCurrency.PK_POINTS),
 				new Option("Cancel", player::closeDialogue)));
 	}
 

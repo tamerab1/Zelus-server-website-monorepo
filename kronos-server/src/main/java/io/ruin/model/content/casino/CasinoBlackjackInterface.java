@@ -63,7 +63,7 @@ public class CasinoBlackjackInterface {
 		// Redirected to the new provably-fair blackjack system -- old interface (5104) kept
 		// registered above (still reachable via ::casino/::blackjack21) but no longer wired to
 		// the BJ Dealer NPC.
-		NPCAction.register(5840, "BlackJack", (player, npc) -> io.ruin.model.content.blackjack.BlackjackInterface.open(player));
+		NPCAction.register(5840, "BlackJack", (player, npc) -> io.ruin.model.activities.casino.CasinoZone.openBlackjack(player));
 	}
 
 	public static void open(Player player) {

@@ -38,8 +38,15 @@ public class BuildKarnHub {
         boolean export = args[0].equals("export");
         try (Store store = new Store(new File(args[1]))) {
             store.load();
-            IfKit[] kits = {welcome(store), battlePass2(store), bestInSlot(store), dailyTasks(store), fiveSealsHud(store), fiveSealsParty(store), fiveSealsHall(store), fiveSealsShop(store), afkShop(store), afkHud(store), afkLedger(store)}; // 1194-1196: AFK Sanctuary (2026-11-21) // 1186: v2 (2026-11-16)
+            IfKit[] kits = {welcome(store), battlePass2(store), bestInSlot(store), dailyTasks(store), fiveSealsHud(store), fiveSealsParty(store), fiveSealsHall(store), fiveSealsShop(store), afkShop(store), afkHud(store), afkLedger(store), casinoMines(store), casinoDice(store)}; // 1197 / 1198: Karn Casino Mines / Dice (2026-11-29) // 1194-1196: AFK Sanctuary (2026-11-21) // 1186: v2 (2026-11-16)
+            // optional 4th arg "only=1197,..." exports just those groups (the others' assets stay byte-for-byte as they are)
+            java.util.Set<Integer> only = new java.util.HashSet<>();
+            if (args.length > 3 && args[3].startsWith("only="))
+                for (String g : args[3].substring(5).split(","))
+                    only.add(Integer.parseInt(g.trim()));
             for (IfKit k : kits) {
+                if (!only.isEmpty() && !only.contains(k.group))
+                    continue;
                 for (var e : k.ids.entrySet())
                     System.out.println("CONST " + k.group + " " + e.getKey() + " = " + e.getValue());
                 k.ids.clear();
@@ -677,6 +684,169 @@ public class BuildKarnHub {
         k.add(block(k, 0, 16, 300, 480, 26, P11, CREAM, 12, 1, true));
         for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
             System.out.println("CONST 1194 " + e.getKey() + " = " + e.getValue());
+        return k;
+    }
+
+    // ------------------------------------------------------------------ 1197 / 1198 Karn Casino: Mines / Dice (2026-11-29)
+    // User 2026-11-29 (Roat Pkz's windows as the reference): the classic OSRS stone frame (1002: title, close), the game on
+    // the left, the bet panel on the right; OSRS stone buttons, readable p11 / p12 / b12 text, painted sprites from
+    // assets/karn_hub/build_casino_ui.py (gem / bomb / boom / green button / dice / handle).
+    static final int CAS_GEM = 25340, CAS_BOMB = 25341, CAS_BOOM = 25342, CAS_GREEN = 25343, CAS_GREEN_H = 25344, CAS_DICE = 25345,
+            CAS_HANDLE = 25346;
+    static final int CAS_LABEL = 0xff981f, CAS_VALUE = 0xffffff, CAS_GOOD = 0x30d030;
+    /** comps per Mines tile: the stone button (IfKit.STONE_COMPS), then the gem, bomb and boom sprites */
+    public static final int MINES_TILE_STRIDE = IfKit.STONE_COMPS + 3, MINES_CHIPS = 7;
+
+    /** the shared right-hand bet panel: balance, switch currency, bet box + 1/2 + 2x; returns the panel layer id */
+    static int casinoBetPanel(IfKit k) {
+        int p = k.panel(0, 304, 44, 184, 262);
+        k.add(text(k, p, 0, 4, 184, 14, P11, CAS_LABEL, "Balance:", 1, true));
+        k.mark("BALANCE");
+        k.add(text(k, p, 0, 17, 184, 16, B12, CAS_GOOD, "", 1, true));
+        k.mark("CURRENCY");
+        k.stoneButton(p, 8, 35, 168, 18, "Switch currency", P11, "Switch currency");
+        k.add(k.solid(p, 8, 57, 168, 1, IfKit.BORDER));
+        k.add(text(k, p, 8, 60, 168, 13, P11, CAS_LABEL, "Bet amount:", 0, true));
+        k.inset(p, 8, 73, 110, 22);
+        k.mark("BET");
+        InterfaceDefinition box = k.text(p, 8, 73, 110, 22, P12, 0xffff00, "");
+        box.xTextAlignment = 1;
+        box.textShadowed = true;
+        box.clickMask = 2;
+        box.actions = new String[]{"Set bet"};
+        k.add(box);
+        k.mark("BET_HALF");
+        k.stoneButton(p, 121, 73, 26, 22, "Halve", P11, "1/2");
+        k.mark("BET_DOUBLE");
+        k.stoneButton(p, 150, 73, 26, 22, "Double", P11, "2x");
+        return p;
+    }
+
+    /** the big green action button (sprite + hover) with its label (id + 1); returns the button id */
+    static int casinoGreen(IfKit k, int parent, int x, int y, String op, String label) {
+        int id = k.add(button(k, parent, x, y, 168, 34, CAS_GREEN, CAS_GREEN_H, op));
+        k.add(text(k, parent, x, y, 168, 34, B12, CAS_VALUE, label, 1, true));
+        return id;
+    }
+
+    /** a value box: inset + centred text; returns the text id */
+    static int casinoBox(IfKit k, String name, int parent, int x, int y, int w, int h, int colour) {
+        k.inset(parent, x, y, w, h);
+        k.mark(name);
+        return k.add(text(k, parent, x, y, w, h, P12, colour, "", 1, true));
+    }
+
+    static IfKit casinoMines(Store store) throws Exception {
+        IfKit k = new IfKit(1197, store, true);
+        // ---- multiplier strip (the next MINES_CHIPS multipliers) ----
+        k.mark("FIRST_CHIP");
+        for (int i = 0; i < MINES_CHIPS; i++) {
+            int x = 26 + i * 39;
+            k.add(k.solid(0, x, 46, 36, 16, IfKit.WELL));                        // +0
+            k.add(k.outline(0, x, 46, 36, 16, IfKit.TRIM, false));               // +1
+            k.add(text(k, 0, x, 46, 36, 16, P11, 0x60b060, "", 1, true));        // +2
+        }
+        // ---- the board ----
+        k.panel(0, 24, 66, 274, 214);
+        k.mark("FIRST_TILE");
+        for (int r = 0; r < 5; r++)
+            for (int c = 0; c < 5; c++) {
+                int x = 30 + c * 53, y = 72 + r * 41;
+                k.stoneButton(0, x, y, 50, 38, "Reveal", P11, "");                        // +0 click, +9 pressed (opened)
+                k.add(IfKit.hidden(k.sprite(0, x + 8, y + 4, 34, 30, CAS_GEM, false)));   // +20 gem
+                k.add(IfKit.hidden(k.sprite(0, x + 9, y + 3, 32, 32, CAS_BOMB, false)));  // +21 bomb
+                k.add(IfKit.hidden(k.sprite(0, x + 7, y + 2, 36, 34, CAS_BOOM, false)));  // +22 boom
+            }
+        k.mark("FOOTER");
+        k.add(text(k, 0, 24, 284, 274, 16, P11, CAS_LABEL, "", 1, true));
+
+        // ---- the bet panel ----
+        int p = casinoBetPanel(k);
+        k.add(text(k, p, 8, 99, 168, 13, P11, CAS_LABEL, "Mines:", 0, true));
+        k.mark("MINES_LESS");
+        k.stoneButton(p, 8, 112, 30, 22, "Fewer", B12, "-");
+        k.mark("MINES");
+        k.add(text(k, p, 40, 112, 104, 22, B12, CAS_VALUE, "", 1, true));
+        k.mark("MINES_MORE");
+        k.stoneButton(p, 146, 112, 30, 22, "More", B12, "+");
+        k.add(text(k, p, 8, 138, 168, 13, P11, CAS_LABEL, "Gems & mines left:", 0, true));
+        casinoBox(k, "LEFT", p, 8, 151, 168, 18, CAS_VALUE);
+        k.mark("PROFIT_LABEL");
+        k.add(text(k, p, 8, 172, 168, 13, P11, CAS_LABEL, "Total profit:", 0, true));
+        casinoBox(k, "PROFIT", p, 8, 185, 168, 18, CAS_GOOD);
+        k.mark("RANDOM");
+        k.stoneButton(p, 8, 206, 168, 20, "Pick random tile", P12, "Pick random tile");
+        k.mark("ACTION");
+        casinoGreen(k, p, 8, 228, "Play", "Start game");
+        for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
+            System.out.println("CONST 1197 " + e.getKey() + " = " + e.getValue());
+        return k;
+    }
+
+    static final int DICE_BAR_X = 10, DICE_BAR_Y = 106, DICE_BAR_W = 254, DICE_ZONES = 19;
+
+    static IfKit casinoDice(Store store) throws Exception {
+        IfKit k = new IfKit(1198, store, true);
+        int m = k.panel(0, 24, 44, 274, 262);
+        k.add(k.sprite(m, 82, 6, 110, 64, CAS_DICE, false));
+        k.mark("ROLL");
+        k.add(text(k, m, 0, 74, 274, 20, B12, CAS_VALUE, "", 1, true));
+        // the bar: red to the target, green above it (the server moves the green strip; the clip layer hides the rest)
+        k.add(k.solid(m, DICE_BAR_X - 1, DICE_BAR_Y - 1, DICE_BAR_W + 2, 16, IfKit.SHADOW));
+        k.add(k.solid(m, DICE_BAR_X, DICE_BAR_Y, DICE_BAR_W, 14, 0xc82020));
+        k.mark("BAR_CLIP");
+        int clip = k.add(k.layer(m, DICE_BAR_X, DICE_BAR_Y, DICE_BAR_W, 14));
+        k.mark("BAR_GREEN");
+        k.add(k.solid(clip, 127, 0, DICE_BAR_W, 14, 0x30c030));
+        k.mark("HANDLE");
+        k.add(k.sprite(m, DICE_BAR_X + 127 - 7, DICE_BAR_Y - 6, 14, 26, CAS_HANDLE, false));
+        k.mark("FIRST_ZONE");
+        for (int i = 0; i < DICE_ZONES; i++) { // click the bar to set the target (5, 10, ... 95)
+            InterfaceDefinition z = k.layer(m, DICE_BAR_X + i * DICE_BAR_W / DICE_ZONES, DICE_BAR_Y - 6, DICE_BAR_W / DICE_ZONES + 1, 26);
+            z.clickMask = 2;
+            z.actions = new String[]{"Roll over " + (5 * (i + 1))};
+            k.add(z);
+        }
+        String[] ticks = {"0", "25", "50", "75", "100"};
+        for (int t = 0; t < ticks.length; t++)
+            k.add(text(k, m, DICE_BAR_X + t * DICE_BAR_W / 4 - 15, DICE_BAR_Y + 18, 30, 13, P11, CAS_VALUE, ticks[t], 1, true));
+        String[] labels = {"Multiplier:", "Roll over:", "Win chance:"};
+        String[] marks = {"MULT", "TARGET", "CHANCE"};
+        for (int i = 0; i < 3; i++) {
+            int x = 10 + i * 88;
+            k.add(text(k, m, x, 142, 80, 13, P11, CAS_LABEL, labels[i], 0, true));
+            k.inset(m, x, 156, 80, 22);
+            k.mark(marks[i]);
+            InterfaceDefinition v = k.text(m, x, 156, 80, 22, P12, 0xffff00, "");
+            v.xTextAlignment = 1;
+            v.textShadowed = true;
+            if (i == 1) {
+                v.clickMask = 2;
+                v.actions = new String[]{"Set target"};
+            }
+            k.add(v);
+        }
+        String[] steps = {"-5", "-1", "+1", "+5"};
+        k.mark("FIRST_STEP");
+        for (int i = 0; i < steps.length; i++)
+            k.stoneButton(m, 10 + i * 64, 184, 60, 20, "Target " + steps[i], P11, steps[i]);
+        k.add(k.solid(m, 10, 210, 254, 1, IfKit.BORDER));
+        k.mark("STATUS");
+        InterfaceDefinition st = text(k, m, 10, 214, 254, 42, P11, CAS_LABEL, "", 1, true);
+        st.lineHeight = 13;
+        k.add(st);
+
+        int p = casinoBetPanel(k);
+        k.add(text(k, p, 8, 102, 168, 13, P11, CAS_LABEL, "Profit on win:", 0, true));
+        casinoBox(k, "PROFIT", p, 8, 116, 168, 20, CAS_GOOD);
+        k.add(text(k, p, 8, 142, 168, 13, P11, CAS_LABEL, "Last rolls:", 0, true));
+        casinoBox(k, "HISTORY", p, 8, 156, 168, 20, CAS_VALUE);
+        k.mark("SESSION");
+        k.add(text(k, p, 8, 182, 168, 40, P11, CAS_VALUE, "", 1, true));
+        k.mark("ACTION");
+        casinoGreen(k, p, 8, 228, "Roll", "Roll Dice!");
+        for (java.util.Map.Entry<String, Integer> e : k.ids.entrySet())
+            System.out.println("CONST 1198 " + e.getKey() + " = " + e.getValue());
         return k;
     }
 

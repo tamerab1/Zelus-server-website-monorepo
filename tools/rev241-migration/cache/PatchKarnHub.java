@@ -21,7 +21,7 @@ public final class PatchKarnHub {
 	private PatchKarnHub() {
 	}
 
-	static final int[] GROUPS = { 1185, 1186, 1187, 1188, 1189, 1190, 1191, 1192, 1194, 1195, 1196 }; // 1189-1192: The Five Seals HUD / Party Board / Hall / Token Shop (2026-11-16); 1194-1196: the AFK Sanctuary shop / HUD / leaderboard (2026-11-21)
+	static final int[] GROUPS = { 1185, 1186, 1187, 1188, 1189, 1190, 1191, 1192, 1194, 1195, 1196, 1197, 1198 }; // 1197 / 1198: the Karn Casino Mines / Dice windows (2026-11-29); 1189-1192: The Five Seals HUD / Party Board / Hall / Token Shop (2026-11-16); 1194-1196: the AFK Sanctuary shop / HUD / leaderboard (2026-11-21)
 
 	public static void main(String[] a) throws Exception {
 		if (a.length != 3 || !a[0].equals("apply"))

@@ -9,7 +9,12 @@ public class DiceBag {
 
 	public static final int DICE_BAG = 10834;
 
-	public static void roll(Player player, int sides, boolean rollHigh, boolean rollLow) {
+	/*
+	 * 2026-11-29: every roll is now a straight uniform 1..sides. Removed: the rollHigh/rollLow parameters (forced 55-100 or
+	 * 1-54 -- a rigged-dice switch waiting to be wired up) and the hidden "10% of 100-sided rolls over 10 are divided by
+	 * 10", which skewed 55x2 rolls low in the roller's favour.
+	 */
+	public static void roll(Player player, int sides) {
 /*      Anyone can dice for now?? TODO: Readdress this later.
         if (!player.isDiceHost() && !player.isAdmin()) {
             player.sendFilteredMessage("You need to be an official dice host to use this.");
@@ -33,13 +38,6 @@ public class DiceBag {
 			}
 			player.startEvent(event -> {
 				int roll = Random.get(1, sides);
-				if (roll > 10 && sides == 100 && Random.rollDie(10, 1))
-					roll /= 10;
-				if (rollHigh && sides == 100) {
-					roll = Random.get(55, 100);
-				} else if (rollLow && sides == 100) {
-					roll = Random.get(1, 54);
-				}
 				player.lock();
 				player.forceText("<img=119> Rolling against " + target.getName() + "...");
 				player.sendFilteredMessage("You roll the dice..");
@@ -54,8 +52,8 @@ public class DiceBag {
 	}
 
 	public static void register() {
-		ItemAction.registerInventory(DICE_BAG, "roll 4-sided", (player, item) -> roll(player, 4, false, false));
-		ItemAction.registerInventory(DICE_BAG, "roll 12-sided", (player, item) -> roll(player, 12, false, false));
-		ItemAction.registerInventory(DICE_BAG, "roll 100-sided", (player, item) -> roll(player, 100, false, false));
+		ItemAction.registerInventory(DICE_BAG, "roll 4-sided", (player, item) -> roll(player, 4));
+		ItemAction.registerInventory(DICE_BAG, "roll 12-sided", (player, item) -> roll(player, 12));
+		ItemAction.registerInventory(DICE_BAG, "roll 100-sided", (player, item) -> roll(player, 100));
 	}
 }

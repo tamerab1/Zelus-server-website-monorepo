@@ -204,7 +204,8 @@ public final class StaticInit {
 		io.ruin.model.activities.wilderness.FernoxEnclave.register();
 		io.ruin.model.activities.wilderness.FountainOfRune.register();
 		io.ruin.model.activities.wilderness.GodwarsDungeon.register();
-		io.ruin.model.activities.wilderness.Hotspot.register();
+		io.ruin.model.activities.wilderness.Hotspot.register(); // rotates every 30 min (PK Phase 1, 2026-11-29)
+		io.ruin.model.activities.wilderness.PkRewards.register(); // Double PKP Weekend, Fri 18:00 - Mon 06:00 (2026-11-29)
 		io.ruin.model.activities.wilderness.EdgevillePvpRewards.register();
 		io.ruin.model.activities.scoreboard.Scoreboard.register();
 		io.ruin.model.content.rivals.DivisionRivalsInterfaceManager.register(); // Division Rivals interface 5120 (UI preview, 2026-10-15)
@@ -215,6 +216,9 @@ public final class StaticInit {
 		io.ruin.model.content.battlepass.BattlePass.register(); // the Battle Pass 1186 (::battlepass), 2026-11-15
 		io.ruin.model.content.bestinslot.BestInSlot.register(); // Best in Slot 1187 (::bis), 2026-11-15
 		io.ruin.model.activities.dailytasks.DailyTasksHub.register(); // the Karn Daily Tasks window 1188, 2026-11-15
+		io.ruin.model.activities.casino.CasinoZone.register(); // the Karn Casino island, region 5706 (stage 71), 2026-11-29
+		io.ruin.model.activities.casino.MinesGame.register(); // Karn Casino Mines window 1197, 2026-11-29
+		io.ruin.model.activities.casino.DiceGame.register(); // Karn Casino Dice window 1198, 2026-11-29
 		io.ruin.model.content.casino.BlackjackTable.register(); // Zelus Blackjack Table object 62442 -> BlackjackInterface, 2026-10-18
 		io.ruin.model.content.DiscordStatue.register(); // Discord Statue object 62443 -> the Discord invite, 2026-10-18
 		io.ruin.model.content.ZaryteStormpiercer.register(); // customs19 bow 31856 can't be dropped, 2026-10-19

@@ -18,15 +18,8 @@ import io.ruin.network.PacketSender;
 
 public class Gamble extends ItemContainer {
 
-	public static Bounds GAMBLE_ZONE = new Bounds(3112, 3464, 3134, 3477, 0);
-	public static final Bounds[] GAMBLEZONE_BOUNDS = {
-		new Bounds(3116, 3474, 3121, 3475, 0), // area 1
-		new Bounds(3116, 3470, 3121, 3471, 0), // area 2
-		new Bounds(3116, 3466, 3121, 3467, 0), // area 3
-		new Bounds(3125, 3466, 3130, 3467, 0), // area 4
-		new Bounds(3125, 3470, 3130, 3471, 0), // area 5
-		new Bounds(3125, 3474, 3130, 3475, 0)  // area 6
-	};
+	/** 2026-11-29: the whole Karn Casino island (the old pen east of the Edgeville bank is only its entrance now) */
+	public static Bounds GAMBLE_ZONE = io.ruin.model.activities.casino.CasinoZone.ZONE;
 
 	public static void register() {
 		try {

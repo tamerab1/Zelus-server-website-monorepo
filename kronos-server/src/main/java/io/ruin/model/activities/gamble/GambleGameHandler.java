@@ -89,10 +89,12 @@ public class GambleGameHandler extends ItemContainer {
 			started = true;
 			switch (mode) {
 				case 1:
-					HandleDice55x2(getGambleData().playerTwo, getGambleData().playerOne);
+					atDiceStation(getGambleData().playerOne, getGambleData().playerTwo,
+						() -> HandleDice55x2(getGambleData().playerTwo, getGambleData().playerOne));
 					break;
 				case 2:
-					HandleDice55x2(getGambleData().playerOne, getGambleData().playerTwo);
+					atDiceStation(getGambleData().playerTwo, getGambleData().playerOne,
+						() -> HandleDice55x2(getGambleData().playerOne, getGambleData().playerTwo));
 					break;
 				case 3:
 					HandleBlackJack(getGambleData().playerTwo, getGambleData().playerOne);
@@ -104,7 +106,7 @@ public class GambleGameHandler extends ItemContainer {
 					startFlowerGame(1);
 					break;
 				case 6:
-					HandleDiceDuel();
+					atDiceStation(playerOne, playerTwo, this::HandleDiceDuel);
 					break;
 				case 7:
 					startFlowerGame(0);
@@ -113,12 +115,38 @@ public class GambleGameHandler extends ItemContainer {
 		}
 	}
 
+	/**
+	 * 2026-11-29: dice games are played in the casino's dice room: take a free station, move the host and the guest onto
+	 * it facing each other, then start the game once they have arrived.
+	 */
+	private void atDiceStation(Player host, Player guest, Runnable game) {
+		int spot = io.ruin.model.activities.casino.CasinoZone.claimDiceSpot();
+		getGambleData().diceSpot = spot;
+		io.ruin.model.activities.casino.CasinoZone.DiceSpot s = io.ruin.model.activities.casino.CasinoZone.DICE_SPOTS[spot];
+		host.getMovement().teleport(s.host().getX(), s.host().getY(), s.host().getZ());
+		guest.getMovement().teleport(s.guest().getX(), s.guest().getY(), s.guest().getZ());
+		World.startEvent(e -> {
+			e.delay(2);
+			host.face(guest);
+			guest.face(host);
+			game.run();
+		});
+	}
+
+	/** where the dice-roller stands: the station's spot, or beside the player outside the casino's dice room */
+	private Position dealerSpot(Player beside) {
+		int spot = getGambleData().diceSpot;
+		if (spot >= 0)
+			return io.ruin.model.activities.casino.CasinoZone.DICE_SPOTS[spot].dealer();
+		return new Position(beside.getPosition().getX() - 1, beside.getPosition().getY(), beside.getPosition().getZ());
+	}
+
 	public void HandleDice55x2(Player participant, Player host) {
 		getGambleData().host = host;
 		getGambleData().participant = participant;
 		int diceRoll = Random.get(1, 100);
-		NPC npc = new NPC(3077).spawn(getGambleData().host.getPosition().getX() - 1,
-			getGambleData().host.getPosition().getY(), getGambleData().host.getPosition().getZ());
+		Position at = dealerSpot(getGambleData().host);
+		NPC npc = new NPC(3077).spawn(at.getX(), at.getY(), at.getZ());
 		npc.face(getGambleData().host);
 		getGambleData().host.startEvent(e -> {
 			e.delay(1);
@@ -139,12 +167,21 @@ public class GambleGameHandler extends ItemContainer {
 			// <col=ef20ff><shad=000000>" + diceRoll + "</shad></col> on the percentile
 			// dice");
 
+			// 2026-11-29 (user): the result in both players' chatboxes too, like the Dice Duel, not only over the roller's head
+			Player hostP = getGambleData().host, guestP = getGambleData().participant;
+			String rolled = "<col=ef20ff><shad=000000>" + diceRoll + "</shad></col>";
 			if (diceRoll < 55) {
-				Winner(getGambleData().host, getGambleData().participant);
+				Winner(hostP, guestP);
 				npc.forceText("The roll was " + diceRoll + " the host wins!");
+				String msg = "[55x2] The roll was " + rolled + " on the percentile dice: " + hostP.getName() + " (host) wins!";
+				hostP.sendMessage(msg);
+				guestP.sendMessage(msg);
 			} else {
-				Winner(getGambleData().participant, getGambleData().host);
-				npc.forceText("The roll was " + diceRoll + " " + getGambleData().participant.getName() + " wins!");
+				Winner(guestP, hostP);
+				npc.forceText("The roll was " + diceRoll + " " + guestP.getName() + " wins!");
+				String msg = "[55x2] The roll was " + rolled + " on the percentile dice: " + guestP.getName() + " wins!";
+				hostP.sendMessage(msg);
+				guestP.sendMessage(msg);
 			}
 			e.delay(2);
 			npc.remove();
@@ -155,8 +192,8 @@ public class GambleGameHandler extends ItemContainer {
 	public void HandleDiceDuel() {
 		AtomicInteger playerOneScore = new AtomicInteger();
 		AtomicInteger playerTwoScore = new AtomicInteger();
-		NPC npc = new NPC(3077).spawn(playerOne.getPosition().getX() - 1, playerOne.getPosition().getY(),
-			playerOne.getPosition().getZ());
+		Position at = dealerSpot(playerOne);
+		NPC npc = new NPC(3077).spawn(at.getX(), at.getY(), at.getZ());
 		npc.face(getGambleData().host);
 		World.startEvent(e -> {
 			playerOne.lock();
@@ -709,12 +746,13 @@ public class GambleGameHandler extends ItemContainer {
 	}
 
 	public void startFlowerGame(int flowerGame) {
-		int areaIndex = Random.get(Gamble.GAMBLEZONE_BOUNDS.length - 1);
-		Bounds spawnBounds = Gamble.GAMBLEZONE_BOUNDS[areaIndex];
-
-		// areas 0-2 (1-3) start at their east edge (neX) and shift west;
-		// areas 3-5 (4-6) start at their west edge (swX) and shift east.
-		boolean areas1to3 = areaIndex < 3;
+		// 2026-11-29: a free lane of the Karn Casino's twelve (CasinoZone.LANES), so two games never share one; a west-column
+		// lane starts at its east edge and plants west, an east-column lane the other way round (as the old pen's 1-3 / 4-6)
+		int laneIndex = io.ruin.model.activities.casino.CasinoZone.claimLane();
+		playerOne.getGamble().getGambleData().lane = laneIndex;
+		io.ruin.model.activities.casino.CasinoZone.Lane lane = io.ruin.model.activities.casino.CasinoZone.LANES[laneIndex];
+		Bounds spawnBounds = lane.bounds();
+		boolean areas1to3 = lane.plantWest();
 		int startX = areas1to3 ? spawnBounds.neX : spawnBounds.swX;
 		boolean plantLeft = areas1to3;
 		int startY = Random.get(spawnBounds.swY, spawnBounds.neY);
@@ -786,6 +824,16 @@ public class GambleGameHandler extends ItemContainer {
 		playerTwo.getGamble().stage = 0;
 		playerOne.getGamble().stage = 0;
 		StringBuilder items = new StringBuilder();
+		// audit log of every settled gamble (scam reports used to be unverifiable: nothing was logged) 2026-11-29
+		long potValue = io.ruin.services.Loggers.logGamble(winner, loser, new java.util.HashMap<>(getGambleData().items));
+		io.ruin.model.activities.casino.CasinoZone.releaseLane(getGambleData().lane);
+		getGambleData().lane = -1;
+		io.ruin.model.activities.casino.CasinoZone.releaseDiceSpot(getGambleData().diceSpot);
+		getGambleData().diceSpot = -1;
+		// big pots are announced (2026-11-29): 100M+ by item value
+		if (potValue >= 100_000_000L)
+			io.ruin.utility.Broadcast.WORLD.sendNews(io.ruin.cache.Icon.ANNOUNCEMENT, "Karn Casino", winner.getName() + " just won a "
+				+ io.ruin.api.utils.NumberUtils.formatNumber(potValue) + " gp pot from " + loser.getName() + " at the Karn Casino!");
 
 		getGambleData().items.forEach((key, value) -> {
 			System.out.println("item id is " + key);

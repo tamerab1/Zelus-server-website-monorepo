@@ -129,19 +129,8 @@ public class HomeHandler {
 		var panda = GameObject.spawn(65056, 3100, 3492, 0, 10, 2);
 		ObjectAction.register(panda, 1, (player, obj) -> io.ruin.model.inter.handlers.shopinterface.CustomShop2.openPvmShop(player));
 		var gambleBarrier = GameObject.spawn(34433, 3123, 3478, 0, 10, 2);
-		ObjectAction.register(gambleBarrier, "Pass", (player, obj) -> {
-			if (player.getPosition().inBounds(io.ruin.model.activities.gamble.Gamble.GAMBLE_ZONE)) {
-				// already inside -- just let them walk back out, no risk warning needed
-				player.getMovement().teleport(3123, 3479, 0);
-			} else {
-				player.dialogue(
-					new OptionsDialogue("Gambling carries the risk of losing whatever you stake. Continue?",
-						new Option("Yes, I understand the risk.", () -> player.getMovement().teleport(3123, 3476, 0)),
-						new Option("No, take me back.", player::closeDialogue)
-					)
-				);
-			}
-		});
+		// 2026-11-29: the old pen is only the entrance now -- the barrier takes you to the Karn Casino island (CasinoZone)
+		ObjectAction.register(gambleBarrier, "Pass", (player, obj) -> io.ruin.model.activities.casino.CasinoZone.travelIn(player));
 		var gauntletBankChest = GameObject.spawn(4483, 3037, 6129, 1, 10, 2);
 		// The old fountain (879), its fence ring and the knight statue (38443) are removed by StatueOfFortune.placeStatue(),
 		// which spawns the 3x3 Statue of Fortune on the knight statue's spot (south-west tile 3104,3506).

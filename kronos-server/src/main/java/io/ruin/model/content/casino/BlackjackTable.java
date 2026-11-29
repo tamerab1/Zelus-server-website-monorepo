@@ -26,17 +26,16 @@ public class BlackjackTable {
 	private static final Position DEALER_SPOT = new Position(3123, 3463, 0);
 
 	public static void register() {
-		ObjectAction.register(OBJECT, 1, (player, obj) -> io.ruin.model.content.blackjack.BlackjackInterface.open(player));
-		NPCAction.register(DEALER, "Play Blackjack", (player, npc) -> io.ruin.model.content.blackjack.BlackjackInterface.open(player));
+		// 2026-11-29: the tables stand on the Karn Casino island now; playing needs the casino's rules (CasinoZone.canPlay)
+		ObjectAction.register(OBJECT, 1, (player, obj) -> io.ruin.model.activities.casino.CasinoZone.openBlackjack(player));
+		NPCAction.register(DEALER, "Play Blackjack", (player, npc) -> io.ruin.model.activities.casino.CasinoZone.openBlackjack(player));
 		NPCAction.register(DEALER, "Talk-to", (player, npc) -> player.dialogue(
 				new NPCDialogue(npc, "Welcome to the Karn tables, " + player.getName() + "! Blackjack pays 3 to 2 and "
 						+ "the dealer stands on all 17s. Care to take a seat?"),
 				new OptionsDialogue("Play Blackjack?",
-						new Option("Deal me in.", () -> io.ruin.model.content.blackjack.BlackjackInterface.open(player)),
+						new Option("Deal me in.", () -> io.ruin.model.activities.casino.CasinoZone.openBlackjack(player)),
 						new Option("Maybe later.", player::closeDialogue))));
-		World.startEvent(e -> {
-			e.delay(1); // once the world is up
-			new NPC(DEALER).spawn(DEALER_SPOT, Direction.NORTH);
-		});
+		// the old dealer in the home pen is no longer spawned: the Blackjack Masters (30700) deal on the casino island
+
 	}
 }
