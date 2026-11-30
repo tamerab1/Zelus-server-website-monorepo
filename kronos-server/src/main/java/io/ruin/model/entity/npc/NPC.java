@@ -223,7 +223,15 @@ public class NPC extends NPCAttributes {
 
 	@Override
 	public int setMaxHp(int newHp) {
-		return combat == null ? 0 : combat.stats[StatType.Hitpoints.ordinal()].set(newHp);
+		// Not Stat.set(): that clamps to 99 (a player level), so a 2000 HP duo boss got a max of 99 and its health bar
+		// read full until it was nearly dead (2026-11-30). NPCs build their stats unclamped (Stat(int)); keep it that way.
+		if (combat == null)
+			return 0;
+		var stat = combat.stats[StatType.Hitpoints.ordinal()];
+		stat.fixedLevel = Math.max(1, newHp);
+		stat.currentLevel = stat.fixedLevel;
+		stat.updated = true;
+		return stat.fixedLevel;
 	}
 
 	@Override
