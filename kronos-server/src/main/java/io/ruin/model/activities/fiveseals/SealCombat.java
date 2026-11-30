@@ -43,7 +43,8 @@ public class SealCombat extends BasicCombat {
 	void hunt(Player p) {
 		if (p == null || npc.isRemoved())
 			return;
-		npc.targetPlayer(p, false);
+		// not npc.targetPlayer(): that locks the npc to one player, and everyone else got "That monster isn't after
+		// you!" (PlayerCombat.canAttack), so a party couldn't share a boss (user 2026-11-30, Baelgor in a duo)
 		setTarget(p);
 	}
 
