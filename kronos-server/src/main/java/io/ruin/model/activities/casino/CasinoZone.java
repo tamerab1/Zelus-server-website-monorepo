@@ -1,6 +1,8 @@
 package io.ruin.model.activities.casino;
 
+import io.ruin.HooksV2;
 import io.ruin.Server;
+import io.ruin.db.PlayerDatabase;
 import io.ruin.cache.Color;
 import io.ruin.model.World;
 import io.ruin.model.entity.npc.NPC;
@@ -15,6 +17,7 @@ import io.ruin.model.map.Direction;
 import io.ruin.model.map.Position;
 import io.ruin.model.map.object.actions.ObjectAction;
 import io.ruin.model.skills.magic.spells.modern.ModernTeleport;
+import io.ruin.network.incoming.handlers.CommandHandler;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -23,8 +26,8 @@ import lombok.extern.slf4j.Slf4j;
  * open sea, reached only by teleport.
  * <ul>
  * <li>Way in: {@code ::gamble} / {@code ::casino}, the old gamble-pen barrier east of the Edgeville bank, and back out by the
- * Home portal on the arrival plaza. Entry needs {@link #MIN_TOTAL_LEVEL} total level and {@link #MIN_PLAY_HOURS} hours
- * played (staff exempt).</li>
+ * Home portal on the arrival plaza. Entry needs {@link #MIN_TOTAL_LEVEL} total level or {@link #MIN_PLAY_MINUTES} minutes
+ * played (user 2026-11-30: either one is enough); staff and players given {@code ::casinopass} are exempt.</li>
  * <li>The whole island is the gamble zone ({@code Gamble.GAMBLE_ZONE}): players right-click "Gamble" each other for
  * flower poker / dice duel / 55x2 on the twelve lanes of the flower garden ({@link #LANES}).</li>
  * <li>NPCs: two Blackjack Masters behind the Karn Blackjack Tables, the Dice Master, the Mines Master and the Casino Host.</li>
@@ -42,7 +45,7 @@ public final class CasinoZone {
 	/** the home side: just north of the old gamble pen's barrier (3123,3478) */
 	static final Position HOME_ARRIVAL = new Position(3123, 3480, 0);
 
-	public static final int MIN_TOTAL_LEVEL = 500, MIN_PLAY_HOURS = 2;
+	public static final int MIN_TOTAL_LEVEL = 500, MIN_PLAY_MINUTES = 30;
 
 	public static final int BLACKJACK_MASTER = 30700, DICE_MASTER = 30701, MINES_MASTER = 30702, HOST = 30703;
 	public static final int EXIT_PORTAL = 63380, MINES_MACHINE = 63381, DICE_MACHINE = 63382;
@@ -140,24 +143,55 @@ public final class CasinoZone {
 
 	/* ------------------------------------------------------------------ requirements */
 
-	public static long playHours(Player p) {
-		return p.playTime * (long) Server.tickMs() / 3_600_000L;
+	public static long playMinutes(Player p) {
+		return p.playTime * (long) Server.tickMs() / 60_000L;
 	}
 
-	/** null if the player may gamble, else the reason they can't */
+	/** null if the player may gamble, else the reason they can't. Either requirement is enough (user 2026-11-30). */
 	public static String requirementProblem(Player p) {
-		if (p.isStaff())
+		if (p.isStaff() || p.casinoPass)
 			return null;
 		int total = p.getStats().totalLevel;
-		long hours = playHours(p);
-		if (total < MIN_TOTAL_LEVEL && hours < MIN_PLAY_HOURS)
-			return "The casino needs " + MIN_TOTAL_LEVEL + " total level and " + MIN_PLAY_HOURS + " hours played (you have " + total
-				+ " and " + hours + "h).";
-		if (total < MIN_TOTAL_LEVEL)
-			return "The casino needs " + MIN_TOTAL_LEVEL + " total level (you have " + total + ").";
-		if (hours < MIN_PLAY_HOURS)
-			return "The casino needs " + MIN_PLAY_HOURS + " hours of play time (you have " + hours + "h).";
-		return null;
+		long minutes = playMinutes(p);
+		if (total >= MIN_TOTAL_LEVEL || minutes >= MIN_PLAY_MINUTES)
+			return null;
+		return "The casino needs " + MIN_TOTAL_LEVEL + " total level or " + MIN_PLAY_MINUTES + " minutes played (you have " + total
+			+ " and " + minutes + " min).";
+	}
+
+	/* ------------------------------------------------------------------ ::casinopass */
+
+	private static HooksV2.Result command(CommandHandler.Hook.Handle cmd) {
+		if (!cmd.command().equals("casinopass"))
+			return HooksV2.Result.Pass;
+		Player staff = cmd.player();
+		if (!staff.isAdmin())
+			return HooksV2.Result.Pass;
+		String[] args = cmd.args();
+		boolean revoke = args.length > 1 && args[args.length - 1].equalsIgnoreCase("off");
+		String name = String.join(" ", revoke ? java.util.Arrays.copyOf(args, args.length - 1) : args).trim();
+		if (name.isEmpty()) {
+			staff.sendMessage("Usage: ::casinopass <player> [off]  (lets a player into the casino without the requirements)");
+			return HooksV2.Result.Return;
+		}
+		boolean grant = !revoke;
+		Player online = World.getPlayer(name);
+		if (online != null) {
+			online.casinoPass = grant;
+			staff.sendMessage((grant ? "Gave " : "Took ") + online.getName() + (grant ? " a" : "'s") + " casino pass.");
+			online.sendMessage(grant ? "You've been given access to the Karn Casino (::casino)." : "Your Karn Casino pass was removed.");
+			return HooksV2.Result.Return;
+		}
+		String uuid = name.toLowerCase();
+		PlayerDatabase.db().mutateAsync(uuid, pp -> {
+			if (pp == null) {
+				staff.sendMessage("Unable to find [" + uuid + "]");
+				return;
+			}
+			pp.casinoPass = grant;
+			staff.sendMessage((grant ? "Gave " : "Took ") + uuid + (grant ? " a" : "'s") + " casino pass (offline).");
+		});
+		return HooksV2.Result.Return;
 	}
 
 	/* ------------------------------------------------------------------ travel */
@@ -207,6 +241,7 @@ public final class CasinoZone {
 	/* ------------------------------------------------------------------ npcs */
 
 	public static void register() {
+		CommandHandler.hooks.register(CommandHandler.Hook.Handle.class, CasinoZone::command);
 		ObjectAction.register(EXIT_PORTAL, 1, (p, obj) -> travelHome(p));
 		// the Dice / Mines machines in the pavilion (stage 71, models 62901 / 62900)
 		ObjectAction.register(MINES_MACHINE, 1, (p, obj) -> CasinoGames.mines(p));
@@ -295,7 +330,7 @@ public final class CasinoZone {
 			"  whenever you like.",
 			"",
 			"<col=800000>Rules</col>",
-			"- " + MIN_TOTAL_LEVEL + " total level and " + MIN_PLAY_HOURS + " hours played to enter.",
+			"- " + MIN_TOTAL_LEVEL + " total level or " + MIN_PLAY_MINUTES + " minutes played to enter.",
 			"- Ironmen can't gamble. Never lend items for gambling.",
 			"- Every game is logged. Staff never host or hold stakes.");
 	}

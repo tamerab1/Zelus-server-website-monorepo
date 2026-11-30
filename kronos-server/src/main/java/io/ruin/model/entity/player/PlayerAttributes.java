@@ -852,6 +852,8 @@ public abstract class PlayerAttributes extends PlayerAttributesRuntime {
 	public String raid4RentalSetup;
 	/** The player's Soulbound weapon and all its progression (SoulWeapons, 2026-10-18); null until chosen. */
 	public io.ruin.model.content.soulweapons.SoulWeaponData soulWeapon;
+	/** Staff ::casinopass (2026-11-30): enters the Karn Casino without its total level / play time requirement. */
+	public boolean casinoPass;
 	/** The Colosseum of Trials (2026-11-07): Trial Marks to spend at the Arbiter's Reliquary / Egg Forge. */
 	public int trialMarks;
 	/** The Colosseum of Trials: personal best clear times in ticks, keyed "TRIAL_SOLO" / "TRIAL_DUO"; null until the first clear. */
