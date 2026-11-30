@@ -231,6 +231,13 @@ public class Bank extends ItemContainerG<BankItem> {
 				item.incrementAmount(amount);
 				return amount;
 			}
+			// free spawned (phantom-only) items share one slot, like the plain item: each Free Food dark crab took its
+			// own slot (user 2026-11-30). Withdrawing splits them back out one per inventory slot (Item.move).
+			if (hash != 0 && item.getId() == id && item.getAttributeHash() == hash
+					&& io.ruin.model.item.ItemContainerG.stacksWithAttributes(attributes)) {
+				item.incrementAmount(amount);
+				return amount;
+			}
 			// Placeholder slots hold no attributes themselves, so a deposited item carrying
 			// attributes (perk charges, chargeable gear, etc) must still be able to fill its own
 			// placeholder -- this used to be nested inside the `hash == 0` check above, so any
