@@ -11,19 +11,19 @@ import io.ruin.model.map.MapListener;
 public class Hotspot {
 
 	private static final Hotspot[] HOTSPOTS = {
-		new Hotspot("Mage Bank", new Bounds(3070, 3905, 3132, 3974, -1)),
+		new Hotspot("Mage Bank", new Bounds(3070, 3905, 3132, 3974, -1), 3090, 3956), // outside the Mage Arena lever
 		/*new Hotspot("Deserted Keep", new Bounds(3144, 3911, 3177, 3968, -1)),
 		new Hotspot("East Dragons", new Bounds(3316, 3625, 3415, 3735, -1)),
 		new Hotspot("Level 44 Obelisk", new Bounds(2966, 3834, 3024, 3888, -1)),
 		new Hotspot("Level 50 Obelisk", new Bounds(3282, 3904, 3329, 3952, -1)),*/
 		// 2026-11-29: two low/mid-level spots back in the rotation so it isn't all deep wild
-		new Hotspot("West Dragons", new Bounds(2949, 3567, 3015, 3653, -1)),
-		new Hotspot("Graveyard", new Bounds(3132, 3644, 3195, 3696, -1)),
-		new Hotspot("Demonic Ruins", new Bounds(3261, 3856, 3346, 3903, -1)),
+		new Hotspot("West Dragons", new Bounds(2949, 3567, 3015, 3653, -1), 2980, 3631), // ServerTeleports.WEST_DRAGONS
+		new Hotspot("Graveyard", new Bounds(3132, 3644, 3195, 3696, -1), 3163, 3670),
+		new Hotspot("Demonic Ruins", new Bounds(3261, 3856, 3346, 3903, -1), 3288, 3886),
 		//new Hotspot("Edgeville", new Bounds(2993, 3523, 3124, 3597, -1)),
-		new Hotspot("Level 44 Obelisk", new Bounds(2966, 3834, 3024, 3888, -1)),
-		new Hotspot("Wilderness Chins", new Bounds(3065, 3740, 3158, 3833, -1)),
-		new Hotspot("Revenant Caves", new Bounds(3136, 10048, 3263, 10239, -1))
+		new Hotspot("Level 44 Obelisk", new Bounds(2966, 3834, 3024, 3888, -1), 2980, 3866), // inside the obelisk's pillars
+		new Hotspot("Wilderness Chins", new Bounds(3065, 3740, 3158, 3833, -1), 3143, 3774), // ServerTeleports.BLACK_CHINCHOMPA
+		new Hotspot("Revenant Caves", new Bounds(3136, 10048, 3263, 10239, -1), 3255, 10197) // ServerTeleports.REVENANTS
 	};
 
 	public static Hotspot ACTIVE = Random.get(HOTSPOTS);
@@ -36,9 +36,18 @@ public class Hotspot {
 
 	public final Bounds bounds;
 
-	public Hotspot(String name, Bounds bounds) {
+	/**
+	 * Where the hotspot teleport lands (2026-11-30). It used to pick a random tile anywhere in {@link #bounds}, and the
+	 * Revenant Caves rectangle is mostly rock and void between the tunnels: a player landed in the void at level 36 and
+	 * couldn't walk or teleport out.
+	 */
+	public final int arrivalX, arrivalY;
+
+	public Hotspot(String name, Bounds bounds, int arrivalX, int arrivalY) {
 		this.name = name;
 		this.bounds = bounds;
+		this.arrivalX = arrivalX;
+		this.arrivalY = arrivalY;
 		MapListener.registerBounds(bounds)
 			.onEnter(player -> {
 				if (bounds == ACTIVE.bounds)
@@ -48,6 +57,18 @@ public class Hotspot {
 				if (!logout && bounds == ACTIVE.bounds)
 					player.sendMessage("<img=123>" + Color.ORANGE_RED.wrap("You have left the wilderness hotspot!"));
 			});
+	}
+
+	/** A walkable tile within 3 of the arrival spot (spread players out a little), else the arrival spot itself. */
+	public io.ruin.model.map.Position teleportSpot() {
+		java.util.List<io.ruin.model.map.Position> open = new java.util.ArrayList<>();
+		for (int dx = -3; dx <= 3; dx++)
+			for (int dy = -3; dy <= 3; dy++) {
+				io.ruin.model.map.Tile t = io.ruin.model.map.Tile.get(arrivalX + dx, arrivalY + dy, 0, false);
+				if (t != null && t.isTileFreeCheckDecor())
+					open.add(new io.ruin.model.map.Position(arrivalX + dx, arrivalY + dy, 0));
+			}
+		return open.isEmpty() ? new io.ruin.model.map.Position(arrivalX, arrivalY, 0) : Random.get(open);
 	}
 
 	/*

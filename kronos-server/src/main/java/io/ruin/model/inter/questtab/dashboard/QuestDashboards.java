@@ -237,8 +237,10 @@ public final class QuestDashboards {
 			h.actions[b[4]] = (SimpleAction) p -> ModernTeleport.teleport(p, MAGE_BANK);
 			h.actions[b[5]] = (SimpleAction) p -> p.dialogue(new OptionsDialogue(
 					"Teleport into the " + Hotspot.ACTIVE.name + " hotspot (Wilderness)?",
-					new Option("Yes, take me there.", () -> ModernTeleport.teleport(p,
-							Hotspot.ACTIVE.bounds.randomX(), Hotspot.ACTIVE.bounds.randomY(), 0)),
+					new Option("Yes, take me there.", () -> {
+						io.ruin.model.map.Position to = Hotspot.ACTIVE.teleportSpot();
+						ModernTeleport.teleport(p, to.getX(), to.getY(), to.getZ());
+					}),
 					new Option("No.")));
 			// Fun PK: the same teleport as the Teleports screen's Wilderness > Fun PK
 			h.actions[b[6]] = (SimpleAction) p -> {
