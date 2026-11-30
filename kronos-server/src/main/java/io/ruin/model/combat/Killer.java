@@ -63,11 +63,35 @@ public class Killer {
 	/** Set by PlayerCombat for a PvP Preset death: the victim risked nothing, so the kill pays no blood money. */
 	public boolean presetKill;
 
+	/**
+	 * Tells the killer why a kill paid nothing (user 2026-11-30: a kill at Ferox paid no PKP and said nothing). The
+	 * anti-farm checks stay as they were; only the silence is gone.
+	 */
+	private void noReward(String why) {
+		player.sendMessage(Color.PVP_RED.wrap("No PK points for this kill: " + why));
+	}
+
+	/** The player-facing reason for a KillValidationPipeline veto (its reasons are written for the audit log). */
+	private static String blockedReason(String reason) {
+		if (reason == null)
+			return "the kill didn't pass the anti-farm checks.";
+		if (reason.contains("HWID"))
+			return "you and your victim have played from the same computer.";
+		if (reason.contains("IP") || reason.contains("subnet"))
+			return "you and your victim are on the same network.";
+		if (reason.contains("damage"))
+			return "you dealt less than 40% of their hitpoints yourself.";
+		if (reason.contains("duration"))
+			return "the fight was too short (it must last at least 15 seconds).";
+		return "the kill didn't pass the anti-farm checks.";
+	}
+
 	public void reward(Player pKilled, boolean bhTarget) {
 		Verdict verdict = new Verdict();
 		hooks.handle(new Hook.ValidateKill(this, pKilled, verdict));
 		if (verdict.blocked) {
 			rewardBlocked = true;
+			noReward(blockedReason(verdict.reason));
 			return;
 		}
 
@@ -76,16 +100,20 @@ public class Killer {
 		 */
 		long ms = System.currentTimeMillis();
 		boolean testMode = PkRewards.identityChecksOff(); // ::pktest on a DEV world only
-		if (!testMode && player.getIpInt() == pKilled.getIpInt()) //don't reward bm for killing someone on your same ip
+		if (!testMode && player.getIpInt() == pKilled.getIpInt()) { //don't reward bm for killing someone on your same ip
+			noReward("you and " + pKilled.getName() + " are on the same network.");
 			return;
+		}
 		// 5-minute repeat-victim cooldown, everywhere: it used to be skipped in EDGEVILLE_FARM_SKIP_BOUNDS (Edge low
 		// wilderness), which let two players kill-trade there for unlimited blood money and PK points (2026-10-15)
 		boolean logged = player.bmIpLogs.contains(pKilled.getIpInt(), ms, 5L)
 			|| player.bmUserLogs.contains(pKilled.getUserId(), ms, 5L);
 		player.bmIpLogs.add(pKilled.getIpInt(), ms);
 		player.bmUserLogs.add(pKilled.getUserId(), ms);
-		if (logged && !testMode)
+		if (logged && !testMode) {
+			noReward("you killed " + pKilled.getName() + " less than 5 minutes ago.");
 			return;
+		}
 
 
 		VarPlayerRepository.SPECIAL_ENERGY.set(player, 1000);
