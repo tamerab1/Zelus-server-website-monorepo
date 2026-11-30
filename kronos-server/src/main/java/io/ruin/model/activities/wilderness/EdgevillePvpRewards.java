@@ -93,14 +93,20 @@ public final class EdgevillePvpRewards {
 	private static final String[] RANK_COLOURS = {"<col=ffff00>", "<col=ffffff>", "<col=ff981f>"};
 	private static final String SUBTLE = "<col=8f8f8f>";
 
-	/** What a Bounty crate holds (shown by Inspect; must match {@link #registerCrate}). */
+	/**
+	 * What a Bounty crate holds (shown by Inspect; must match {@link #registerCrate}). The box (1162 LOOT_TEXT) is 138 px
+	 * wide and fits 9 lines: every line is short enough not to wrap, so nothing runs under the Back button (user
+	 * screenshot 2026-11-29: the old wrapped list hid its last line behind Back).
+	 */
 	private static final String LOOT_TABLE = GOLD + "Always:" + END + "<br>"
 		+ "250 - 750 Blood Money<br>"
 		+ GOLD + "Plus one of:" + END + "<br>"
-		+ "40%  15 Sharks, 4 Super restores,<br>      4 Saradomin brews<br>"
-		+ "30%  3 Super combats, 10 Anglerfish<br>"
-		+ "20%  +500 bonus Blood Money<br>"
-		+ "10%  Antique emblem (tier 1)";
+		+ "40%  15 Sharks,<br>"
+		+ "       4 Restores, 4 Brews<br>"
+		+ "30%  3 Super combats,<br>"
+		+ "       10 Anglerfish<br>"
+		+ "20%  +500 Blood Money<br>"
+		+ "10%  Antique emblem (T1)";
 
 	/* ---------------- persisted state ---------------- */
 
@@ -427,8 +433,10 @@ public final class EdgevillePvpRewards {
 		player.openInterface(ToplevelComponent.MAINMODAL, INTERFACE);
 		PacketSender ps = player.getPacketSender();
 		ps.sendString(INTERFACE, TITLE, ORANGE + "Edgeville PvP Rewards" + END);
-		ps.sendString(INTERFACE, SUB_HEADER, SUBTLE + "Assigned Bounty Hunter target kills inside the Edgeville hotspot count." + END);
-		ps.sendString(INTERFACE, FOOTNOTE, "Repeat targets and same-address kills do not count.");
+		// the sub-header sits on the frame's top border (1162 y 32 vs the border at y 38-43): left empty, its rule is in the
+		// footnote instead (user screenshot 2026-11-29)
+		ps.sendString(INTERFACE, SUB_HEADER, "");
+		ps.sendString(INTERFACE, FOOTNOTE, "Only BH target kills in Edgeville count. Repeats and same-address kills don't.");
 		ps.sendString(INTERFACE, MAINS + HEADING, "Mains");
 		ps.sendString(INTERFACE, MAINS + SUB, "Top target killers");
 		ps.sendString(INTERFACE, PURES + HEADING, "Pures (1 Defence)");
