@@ -14,22 +14,22 @@ const PLATFORMS = [
     Icon: Monitor,
     label: 'Windows',
     badge: 'Windows 10 / 11',
-    note: 'The Karn Beta installer. Installs once and updates the game by itself every time you open it.',
+    note: 'The Karn installer. Installs once and updates the game by itself every time you open it.',
     downloads: [{ label: 'Download for Windows', url: LAUNCHER_URL }],
-    steps: ['Run KarnBeta-windows.exe and follow the installer.', 'Open Karn Beta from the Start menu or the desktop shortcut.'],
+    steps: ['Run Karn-windows.exe and follow the installer.', 'Open Karn from the Start menu or the desktop shortcut.'],
   },
   {
     id: 'mac',
     Icon: Apple,
     label: 'macOS',
     badge: 'macOS 12+',
-    note: 'Karn Beta as a disk image. Pick the build for your Mac\'s chip.',
+    note: 'Karn as a disk image. Pick the build for your Mac\'s chip.',
     downloads: [
       { label: 'Apple Silicon (M1-M4)', url: MAC_ARM_URL },
       { label: 'Intel', url: MAC_INTEL_URL },
     ],
     steps: [
-      'Open the .dmg and drag Karn Beta into Applications.',
+      'Open the .dmg and drag Karn into Applications.',
       'First launch only: right-click the app and choose Open (it is not notarised by Apple yet).',
     ],
   },
@@ -44,8 +44,8 @@ const PLATFORMS = [
       { label: '.tar.gz', url: LINUX_TAR_URL },
     ],
     steps: [
-      'AppImage: chmod +x KarnBeta-linux-x86_64.AppImage, then run it.',
-      '.tar.gz: extract it and run KarnBeta/bin/KarnBeta.',
+      'AppImage: chmod +x Karn-linux-x86_64.AppImage, then run it.',
+      '.tar.gz: extract it and run Karn/bin/Karn.',
     ],
   },
   {
@@ -58,7 +58,7 @@ const PLATFORMS = [
       { label: 'Launcher .jar', url: LAUNCHER_JAR_URL },
       { label: 'client.jar', url: JAR_URL },
     ],
-    steps: ['Install Java 21, then run: java -jar karn-beta-launcher.jar', 'Or double-click client.jar to play without the launcher.'],
+    steps: ['Install Java 21, then run: java -jar karn-launcher.jar', 'Or double-click client.jar to play without the launcher.'],
   },
 ];
 
@@ -130,7 +130,7 @@ export default function DownloadView() {
         <p className="k-eyebrow">Play now · Free</p>
         <h1 className="k-heading k-gold-text text-4xl sm:text-5xl mt-3">Download Karn</h1>
         <p className="text-karn-muted mt-4 leading-relaxed">
-          One download and you are in. The Karn Beta launcher keeps your game up to date on Windows, macOS and Linux,
+          One download and you are in. The Karn launcher keeps your game up to date on Windows, macOS and Linux,
           so you only ever install it once.
         </p>
       </header>

@@ -17,10 +17,10 @@ export const REVISION = 241;
  * keeps its old name until it is renamed at launch; GitHub redirects the old URL after a rename.
  */
 export const RELEASES_BASE = 'https://github.com/tamerab1/zelus-clientv1.0.1/releases/download/development-latest';
-export const LAUNCHER_URL = `${RELEASES_BASE}/KarnBeta-windows.exe`;
-export const MAC_ARM_URL = `${RELEASES_BASE}/KarnBeta-macos-arm64.dmg`;
-export const MAC_INTEL_URL = `${RELEASES_BASE}/KarnBeta-macos-x64.dmg`;
-export const LINUX_APPIMAGE_URL = `${RELEASES_BASE}/KarnBeta-linux-x86_64.AppImage`;
-export const LINUX_TAR_URL = `${RELEASES_BASE}/KarnBeta-linux-x64.tar.gz`;
-export const LAUNCHER_JAR_URL = `${RELEASES_BASE}/karn-beta-launcher.jar`;
+export const LAUNCHER_URL = `${RELEASES_BASE}/Karn-windows.exe`;
+export const MAC_ARM_URL = `${RELEASES_BASE}/Karn-macos-arm64.dmg`;
+export const MAC_INTEL_URL = `${RELEASES_BASE}/Karn-macos-x64.dmg`;
+export const LINUX_APPIMAGE_URL = `${RELEASES_BASE}/Karn-linux-x86_64.AppImage`;
+export const LINUX_TAR_URL = `${RELEASES_BASE}/Karn-linux-x64.tar.gz`;
+export const LAUNCHER_JAR_URL = `${RELEASES_BASE}/karn-launcher.jar`;
 export const JAR_URL = `${RELEASES_BASE}/client.jar`;
