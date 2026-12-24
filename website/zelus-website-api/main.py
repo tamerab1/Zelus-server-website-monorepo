@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from sqlalchemy import func as sa_func
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -199,6 +200,15 @@ def _count_online_players() -> int | None:
 # inf (and int(inf) raises OverflowError).
 _MAX_SKILL_XP = 200_000_000
 
+# Server owners never appear on the hiscores -- the same list as Highscores.HIGHSCORE_BLACKLIST in the game
+# (which already keeps them out of hs_users); applied here too so the save-file fallback can't list them.
+HIGHSCORE_BLACKLIST = {"mr boolt", "peaks"}
+
+
+def _hiscore_hidden(username) -> bool:
+    return (username or "").strip().lower() in HIGHSCORE_BLACKLIST
+
+
 # ── Character file reader (fallback hiscores) ─────────────────────────────────
 def _read_character_files(limit: int = 200) -> list[dict] | None:
     """
@@ -223,6 +233,8 @@ def _read_character_files(limit: int = 200) -> list[dict] | None:
             if not stat_array:
                 continue
             username    = data.get('name') or path.stem
+            if _hiscore_hidden(username):
+                continue
             skill_xp    = {
                 _SKILL_ORDER[i]: int(min(float(stat_array[i].get('experience', 0)), _MAX_SKILL_XP))
                 for i in range(min(len(stat_array), len(_SKILL_ORDER)))
@@ -759,9 +771,11 @@ def get_hiscores(
             query = query.filter(HiscoreUser.mode == mode_ordinal)
         if difficulty_ordinal is not None:
             query = query.filter(HiscoreUser.difficulty == difficulty_ordinal)
+        query = query.filter(~sa_func.lower(HiscoreUser.username).in_(HIGHSCORE_BLACKLIST))
         rows = query.order_by(sort_col.desc()).limit(limit).all()
-        if rows:
-            return [_build_hiscore_row(r) for r in rows]
+        # Launch 2026-12-24: a reachable game DB is the answer even when it is empty (right after the launch
+        # wipe); falling through to the save files listed archived/owner characters.
+        return [_build_hiscore_row(r) for r in rows]
     except Exception as e:
         log.warning("Game DB unavailable for hiscores: %s", e)
 
