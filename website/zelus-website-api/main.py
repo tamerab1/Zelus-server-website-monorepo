@@ -1877,7 +1877,7 @@ async def store_claim_confirm(
 
 def _require_admin_secret(request: Request) -> None:
     if not _ADMIN_API_SECRET:
-        log.error("ADMIN_API_SECRET is not configured — rejecting admin write request.")
+        log.error("ADMIN_API_SECRET is not configured — rejecting admin request.")
         raise HTTPException(status_code=503, detail="Admin actions are not configured.")
     auth = request.headers.get("authorization", "")
     token = auth[7:] if auth.lower().startswith("bearer ") else ""
@@ -1886,7 +1886,7 @@ def _require_admin_secret(request: Request) -> None:
 
 
 @app.get("/admin/users")
-def get_all_users(db: Session = Depends(get_db)):
+def get_all_users(db: Session = Depends(get_db), _: None = Depends(_require_admin_secret)):
     users = db.query(models.User).order_by(models.User.id.desc()).all()
     return [
         {
@@ -1899,7 +1899,7 @@ def get_all_users(db: Session = Depends(get_db)):
     ]
 
 @app.get("/admin/donations")
-def get_all_donations(db: Session = Depends(get_db)):
+def get_all_donations(db: Session = Depends(get_db), _: None = Depends(_require_admin_secret)):
     donations = db.query(models.Donation).order_by(models.Donation.id.desc()).all()
     return [
         {

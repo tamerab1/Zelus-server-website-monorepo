@@ -143,11 +143,7 @@ export default function Navbar() {
                   <LogOut size={16} />
                 </button>
               </div>
-            ) : (
-              <button type="button" onClick={() => go('staff_login')} className="k-btn k-btn-ghost h-9 px-4 text-[0.8rem]">
-                <UserCircle size={15} /> Login
-              </button>
-            )}
+            ) : null /* launch 2026-12-24: no public Login button (staff page only) */}
             <button type="button" onClick={() => setPlayOpen(true)} className="k-btn k-btn-crimson h-9 px-5 text-[0.82rem]">
               <Download size={15} /> Play Now
             </button>
@@ -190,9 +186,7 @@ export default function Navbar() {
                   <span className="font-ui font-semibold text-karn-text flex items-center gap-1.5"><UserCircle size={17} className="text-karn-gold" /> {currentUser.username}</span>
                   <button type="button" onClick={() => { handleLogout(); setMenuOpen(false); }} className="k-btn k-btn-ghost h-9 px-4 text-[0.78rem]"><LogOut size={14} /> Log out</button>
                 </>
-              ) : (
-                <button type="button" onClick={() => go('staff_login')} className="k-btn k-btn-ghost h-9 px-4 text-[0.78rem]"><UserCircle size={15} /> Login</button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
