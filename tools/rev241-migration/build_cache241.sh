@@ -112,6 +112,7 @@ echo "== stage 71: the Karn Casino island (region 5706 + 8 sea squares, 1408-147
 echo "== stage 72: the Karn Casino island as the user's RSPSi edit (assets/casino_island/land.dat + obj.dat, rev 241 ids; after 71, user 2026-11-29)"; run PatchCasinoImport apply "$out" "$here/assets/casino_island"
 echo "== stage 61: item def repairs: one Wield/Wear option instead of two (400xx customs) + every custom item's own bank placeholder (ids from 64000, kept in assets/item_placeholders.txt; after every item stage, user 2026-11-18)"; run PatchItemFixes apply "$out" "$v241" "$here/assets/item_placeholders.txt"
 echo "== stage 62: the Keeper of the Seals (npc 30003) as a man in the Duskwarden helm / platebody / platelegs + Starweave boots (after 50 and 61, user 2026-11-18)"; run PatchKeeperOutfit apply "$out"
+echo "== stage 73: the Blackjack Table felt (sprites 24576-24581) with the KARN crest instead of ZELUS (launch 2026-12-24)"; run PatchKarnBlackjackFelt apply "$out" "$here/assets/karn_blackjack"
 echo "== stage 27: Zelus -> Karn rebrand (every config / interface / script string; keep last)"; run PatchRebrandKarn apply "$out"
 echo "== integrity"; run IntegrityCheck241 "$out" "$v241" "$here/cache/integrity-report.json" "$data/cache" "$v231"
 echo "== done: $out"
