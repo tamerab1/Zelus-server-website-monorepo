@@ -43,6 +43,8 @@ public final class MinesGame {
 
 	static final class State {
 		int currency, stake = 100, mines = 3;
+		/** the stake and currency of the round in play, fixed when it starts (the bet box can't change a live round) */
+		int roundStake, roundCurrency, roundMines;
 		boolean active;
 		final boolean[] mine = new boolean[25], open = new boolean[25];
 		int safe, hit = -1;
@@ -93,7 +95,7 @@ public final class MinesGame {
 	static long cashValue(State s) {
 		if (s.safe == 0)
 			return 0;
-		return Math.min(MAX_WIN[s.currency], (long) Math.floor(s.stake * multiplier(s.mines, s.safe)));
+		return Math.min(MAX_WIN[s.roundCurrency], (long) Math.floor(s.roundStake * multiplier(s.roundMines, s.safe)));
 	}
 
 	/* ------------------------------------------------------------------ setup */
@@ -134,6 +136,11 @@ public final class MinesGame {
 		int cur = s.currency;
 		p.integerInput("Bet (" + NumberUtils.formatNumber(CasinoGames.MIN_BET[cur]) + "-" + NumberUtils.formatNumber(CasinoGames.MAX_BET[cur])
 			+ " " + CasinoGames.CURRENCIES[cur].shortName + "):", amt -> {
+			// the box can be answered after Start game: a live round keeps the stake it was started with
+			if (s.active || s.currency != cur) {
+				p.sendMessage("Finish this round first: open a tile or cash out.");
+				return;
+			}
 			s.stake = clampStake(cur, amt);
 			refresh(p, false);
 		});
@@ -177,6 +184,9 @@ public final class MinesGame {
 				placed++;
 			}
 		}
+		s.roundStake = s.stake;
+		s.roundCurrency = s.currency;
+		s.roundMines = s.mines;
 		s.safe = 0;
 		s.hit = -1;
 		s.active = true;
@@ -202,18 +212,18 @@ public final class MinesGame {
 		if (!s.active || s.open[tile])
 			return;
 		s.open[tile] = true;
-		BlackjackCurrency c = CasinoGames.CURRENCIES[s.currency];
+		BlackjackCurrency c = CasinoGames.CURRENCIES[s.roundCurrency];
 		if (s.mine[tile]) {
 			s.active = false;
 			s.hit = tile;
-			s.sessionProfit -= s.stake;
-			p.sendMessage("<col=ff3030>BOOM!</col> You hit a mine and lose " + NumberUtils.formatNumber(s.stake) + " " + c.displayName + ".");
-			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.stake, 0, "mines=" + s.mines + " safe=" + s.safe + " hit");
+			s.sessionProfit -= s.roundStake;
+			p.sendMessage("<col=ff3030>BOOM!</col> You hit a mine and lose " + NumberUtils.formatNumber(s.roundStake) + " " + c.displayName + ".");
+			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.roundStake, 0, "mines=" + s.roundMines + " safe=" + s.safe + " hit");
 			refresh(p, true);
 			return;
 		}
 		s.safe++;
-		if (s.safe == 25 - s.mines || cashValue(s) >= MAX_WIN[s.currency]) { // the whole board, or nothing more to win
+		if (s.safe == 25 - s.roundMines || cashValue(s) >= MAX_WIN[s.roundCurrency]) { // the whole board, or nothing more to win
 			cashOut(p, s, false);
 			return;
 		}
@@ -223,22 +233,22 @@ public final class MinesGame {
 	private static void cashOut(Player p, State s, boolean loggingOut) {
 		if (!s.active)
 			return;
-		BlackjackCurrency c = CasinoGames.CURRENCIES[s.currency];
+		BlackjackCurrency c = CasinoGames.CURRENCIES[s.roundCurrency];
 		s.active = false;
 		long win = cashValue(s);
 		if (s.safe == 0) { // nothing opened: the stake goes back
-			c.add(p, s.stake);
-			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.stake, s.stake, "mines=" + s.mines + " cancelled");
+			c.add(p, s.roundStake);
+			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.roundStake, s.roundStake, "mines=" + s.roundMines + " cancelled");
 		} else {
-			double mult = multiplier(s.mines, s.safe);
+			double mult = multiplier(s.roundMines, s.safe);
 			c.add(p, (int) Math.min(Integer.MAX_VALUE, win));
-			s.sessionProfit += win - s.stake;
+			s.sessionProfit += win - s.roundStake;
 			s.sessionBest = Math.max(s.sessionBest, mult);
 			if (!loggingOut)
 				p.sendMessage("<col=30d030>Cashed out " + NumberUtils.formatNumber(win) + " " + c.displayName + " (x" + fmt(mult) + ").</col>");
-			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.stake, win, "mines=" + s.mines + " safe=" + s.safe
+			io.ruin.services.Loggers.logHouseGame(p, "mines", c.name(), s.roundStake, win, "mines=" + s.roundMines + " safe=" + s.safe
 				+ (loggingOut ? " logout" : ""));
-			if (win >= CasinoGames.BROADCAST_AT[s.currency])
+			if (win >= CasinoGames.BROADCAST_AT[s.roundCurrency])
 				Broadcast.WORLD.sendNews(Icon.ANNOUNCEMENT, "Karn Casino", p.getName() + " just cashed out "
 					+ NumberUtils.formatNumber(win) + " " + c.displayName + " at the Mines table (x" + fmt(mult) + ")!");
 		}

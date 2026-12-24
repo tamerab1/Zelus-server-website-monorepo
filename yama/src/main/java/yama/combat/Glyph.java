@@ -15,6 +15,9 @@ public class Glyph {
 	private final NPC yama;
 	private Position middleGround;
 
+	/** OSRS: a glyph protects against its element for 10 ticks. */
+	private static final int IMMUNITY_TICKS = 10;
+
 	Glyph(GameObject gameObject, NPC yama) {
 		this.gameObject = gameObject;
 		this.yama = yama;
@@ -22,24 +25,24 @@ public class Glyph {
 	}
 
 	private void glyphEvent(Player target) {
-			int yamaDistanceToGlyph = yama.getPosition().distance(gameObject.getPosition());
+			int yamaDistanceToGlyph = distanceToYama();
 			Yama yc = (Yama) yama.getCombat();
 			if(gameObject.getId() == 56335) {
-				target.getPrayer().drain(getDamage(yamaDistanceToGlyph) * 2);
+				target.getPrayer().drain(getDamage(yamaDistanceToGlyph));
 				target.graphics(3281);
 				target.sendMessage("<col=6800bf>You absorb a Glyph of Shadow.");
-				yc.setShadowImmunityTicks(5);
+				yc.setShadowImmunityTicks(IMMUNITY_TICKS);
 				World.startEvent(e -> {
-					e.delay(5);
+					e.delay(IMMUNITY_TICKS);
 					yama.getPosition().getRegion().players.forEach(p -> p.sendMessage(Color.RED.wrap("The Glyph of Shadow fades away.")));
 				});
 			} else if(gameObject.getId() == 56336) {
-				target.hit(new Hit().fixedDamage(getDamage(yamaDistanceToGlyph) * 3));
+				target.hit(new Hit().fixedDamage(getDamage(yamaDistanceToGlyph)));
 				target.graphics(3280);
 				target.sendMessage("<col=b25000>You absorb a Glyph of Fire.");
-				yc.setFireImmunityTicks(5);
+				yc.setFireImmunityTicks(IMMUNITY_TICKS);
 				World.startEvent(e -> {
-					e.delay(5);
+					e.delay(IMMUNITY_TICKS);
 					yama.getPosition().getRegion().players.forEach(p -> p.sendMessage(Color.RED.wrap("The Glyph of Fire fades away.")));
 				});
 			}
@@ -49,6 +52,17 @@ public class Glyph {
 
 
 
+	/** Tiles between the glyph's centre and the nearest edge of Yama's 5x5 body. */
+	private int distanceToYama() {
+		int size = yama.getSize();
+		int x = middleGround.getX(), y = middleGround.getY();
+		int minX = yama.getAbsX(), minY = yama.getAbsY();
+		int dx = Math.max(0, Math.max(minX - x, x - (minX + size - 1)));
+		int dy = Math.max(0, Math.max(minY - y, y - (minY + size - 1)));
+		return Math.max(dx, dy);
+	}
+
+	/** OSRS: 12 damage/prayer adjacent or 1 tile away, 9 at 2, 6 at 3, 2 at 4+. */
 	private int getDamage(int yamaDistanceToGlyph) {
 		if(yamaDistanceToGlyph <= 1) {
 			return 12;

@@ -15,6 +15,7 @@ public class ShadowStomp {
 	public void send(NPC npc) {
 		Yama yama = (Yama) npc.getCombat();
 		World.startEvent(e -> {
+			e.setCancelCondition(() -> npc.isRemoved() || npc.getHp() < 1);
 			npc.forceText("Umbra, proriumpse");
 			npc.animate(12148);
 			npc.graphics(3259);
@@ -25,7 +26,9 @@ public class ShadowStomp {
 			npc.getPosition().getRegion().players.forEach(p -> p.graphics(3261));
 			if(yama.getShadowImmunityTicks() < 1) {
 				npc.getPosition().getRegion().players.forEach(p -> {
-					p.freeze(2, npc);
+					// OSRS: roots for 2 ticks (freeze() takes seconds)
+					p.freeze(1, npc);
+					p.freezeDelay.delay(2);
 					p.getPrayer().drain(19);
 					p.hit(new Hit(npc).randDamage(35, 60));
 				});

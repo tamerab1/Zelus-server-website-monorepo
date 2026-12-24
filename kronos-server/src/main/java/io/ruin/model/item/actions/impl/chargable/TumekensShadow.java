@@ -70,14 +70,23 @@ public class TumekensShadow {
 			return;
 		}
 		int chargesToAdd = Math.min(chargesInInventory, MAX_CHARGES - currentCharges);
+		int staffId = staff.getId();
 		player.integerInput("How many charges do you want to apply? (Up to " + NumberUtils.formatNumber(chargesToAdd) + ")", (input) -> {
-			int allowed = MAX_CHARGES - currentCharges;
+			// everything again: the box can be answered after runes were spent (autocast) or the staff moved, and the
+			// unchecked removes below then charged it for free (and Uncharge pays real runes back)
+			if (staff.getContainer() != player.getInventory() || staff.getId() != staffId)
+				return;
+			int allowed = MAX_CHARGES - AttributeExtensions.getCharges(staff);
 			if (input < 1 || input > allowed) {
 				player.sendMessage("You can only apply between 1 and " + NumberUtils.formatNumber(allowed) + " charges.");
 				return;
 			}
-			if (input > chargesInInventory)
-				input = chargesInInventory;
+			int affordable = Math.min(player.getInventory().getAmount(ItemID.CHAOS_RUNE) / 5,
+				player.getInventory().getAmount(ItemID.SOUL_RUNE) / 2);
+			if (input > affordable)
+				input = affordable;
+			if (input < 1)
+				return;
 			int chaosCost = input * 5;
 			int soulCost = input * 2;
 			player.getInventory().remove(ItemID.CHAOS_RUNE, chaosCost);

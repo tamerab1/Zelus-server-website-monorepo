@@ -30,20 +30,23 @@ public class LootChest {
 	}
 
 	private static void bankLoot(Player player) {
-		player.closeInterface(ToplevelComponent.MAINMODAL);
-		player.mokhaiotlRewardItems.forEach(item ->
-			player.getBank().deposit(item.getId(), item.getAmount()));
-		player.mokhaiotlRewardItems.clear();
+		claimFromChest(player, true);
 	}
 
 	private static void snagLootToInventory(Player player) {
+		claimFromChest(player, false);
+	}
+
+	/** Only from the lobby chest: claiming from the burrow hole's interface would keep the run going. */
+	private static void claimFromChest(Player player, boolean toBank) {
 		player.closeInterface(ToplevelComponent.MAINMODAL);
-		player.mokhaiotlRewardItems.forEach(item ->
-			player.getInventory().addOrDrop(item));
-		player.mokhaiotlRewardItems.clear();
+		if (player.remove(Loot.CHEST_OPEN_KEY) == null || player.currentDynamicMap != null)
+			return;
+		Loot.claim(player, toBank);
 	}
 
 	private static void lookInside(Player player, GameObject chest) {
+		player.set(Loot.CHEST_OPEN_KEY, true);
 		player.openInterface(ToplevelComponent.MAINMODAL, INVESTIGATION_INTERFACE);
 		player.getPacketSender().sendClientScript(7927, 0, 1, 1);
 		player.getPacketSender().sendIfEvents(INVESTIGATION_INTERFACE, 19, 0, 27, 1086);

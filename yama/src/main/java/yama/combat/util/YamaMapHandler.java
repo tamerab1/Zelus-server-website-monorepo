@@ -33,8 +33,12 @@ public class YamaMapHandler extends MapHandler {
 			player.sendMessage("The fight has already started, you cannot join now.");
 			return;
 		}
-		if(player.getSize() > 1) {
+		if(players.size() >= 2) {
 			player.sendMessage("There's already the maximum amount of players in this instance.");
+			return;
+		}
+		if(host != null && map == null) {
+			player.sendMessage("That instance no longer exists.");
 			return;
 		}
 		players.add(player);
@@ -53,7 +57,7 @@ public class YamaMapHandler extends MapHandler {
 				map.assignListener(player).onExit((p, logout) -> {
 					defaultMapExit(p, logout);
 					if (player.getName().equals(host.getName()))
-						VoiceOfYama.instances.remove(host.getName());
+						VoiceOfYama.instances.remove(host.getName().toLowerCase());
 				});
 			});
 		}

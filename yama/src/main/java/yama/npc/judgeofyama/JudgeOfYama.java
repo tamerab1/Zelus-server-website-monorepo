@@ -26,7 +26,7 @@ public class JudgeOfYama extends NPCCombat {
 	@Override
 	public boolean attack() {
 		Player player = World.getPlayer(targetName);
-		if(player == null)
+		if(player == null || player.getPosition().getRegion() != npc.getPosition().getRegion())
 			return false;
 		int baseY = player.getPosition().getRegion().baseY;
 		int y = player.getPosition().getY() - baseY;
@@ -36,19 +36,29 @@ public class JudgeOfYama extends NPCCombat {
 		return true;
 	}
 
-	int ticksTilSurge = 5;
+	/** OSRS: fire surges every 5 ticks. */
+	private static final int SURGE_TICKS = 5;
+	int ticksTilSurge = SURGE_TICKS;
+	private int emptyTicks = 0;
 
 	@Override
 	public void process() {
-		if(npc.isRemoved())
+		if(npc.isRemoved() || npc.getHp() < 1)
 			return;
+		if (npc.getPosition().getRegion().players.isEmpty()) {
+			// the arena emptied mid-intermission; the instance doesn't track judges, so remove ourselves
+			if (++emptyTicks >= 5)
+				npc.remove();
+			return;
+		}
+		emptyTicks = 0;
 		Player player = World.getPlayer(targetName);
-		if(player == null)
+		if(player == null || player.getPosition().getRegion() != npc.getPosition().getRegion())
 			return;
 		int baseY = player.getPosition().getRegion().baseY;
 		int y = player.getPosition().getY() - baseY;
-		if(ticksTilSurge-- == 0) {
-			ticksTilSurge = 5;
+		if(--ticksTilSurge <= 0) {
+			ticksTilSurge = SURGE_TICKS;
 			if(y <= 46) {
 				new FireSurgeAttack().send(player, npc);
 			}

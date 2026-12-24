@@ -126,10 +126,29 @@ public final class FiveSeals {
 	}
 
 	static List<Player> partyOf(Player p) {
+		pruneParties();
 		for (List<Player> party : PARTIES.values())
 			if (party.contains(p))
 				return party;
 		return null;
+	}
+
+	/**
+	 * Parties hold Player objects, and a relog makes a new one: drop members who logged out (they no longer fill a slot)
+	 * and disband a party whose leader did (nobody else could start or invite for it).
+	 */
+	private static void pruneParties() {
+		for (Iterator<List<Player>> it = PARTIES.values().iterator(); it.hasNext();) {
+			List<Player> party = it.next();
+			if (party.isEmpty() || !party.get(0).isOnline()) {
+				it.remove();
+				for (Player m : party)
+					if (m.isOnline())
+						m.sendMessage(Color.PURPLE.wrap("Your Five Seals party's leader logged out; the party was disbanded."));
+				continue;
+			}
+			party.removeIf(m -> !m.isOnline());
+		}
 	}
 
 	/* ------------------------------------------------------------------ the raid-style move: fade to black, move, fade back */
@@ -197,8 +216,13 @@ public final class FiveSeals {
 		leader.sendMessage("You invite " + target.getName() + " to your Five Seals party.");
 		target.dialogue(new OptionsDialogue("Join " + leader.getName() + "'s Five Seals party?",
 			new Option("Yes, join the party.", () -> {
+				// the leader may have logged out, disbanded, or joined someone else's party since inviting
+				List<Player> leaderParty = partyOf(leader);
+				if (!leader.isOnline() || (leaderParty != null && leaderParty.get(0) != leader)) {
+					target.sendMessage("You couldn't join that party.");
+					return;
+				}
 				List<Player> pt = PARTIES.computeIfAbsent(leader.getUserId(), k -> new ArrayList<>(List.of(leader)));
-				pt.removeIf(m -> !m.isOnline());
 				if (pt.size() >= MAX_PARTY || pt.contains(target) || partyOf(target) != null) {
 					target.sendMessage("You couldn't join that party.");
 					return;
@@ -271,7 +295,7 @@ public final class FiveSeals {
 	/** the leader kicks the member in board slot {@code slot} (1-4) */
 	static void kick(Player leader, int slot) {
 		List<Player> party = partyOf(leader);
-		if (party == null || party.get(0) != leader || slot >= party.size())
+		if (party == null || party.get(0) != leader || slot < 1 || slot >= party.size())
 			return;
 		Player out = party.remove(slot);
 		out.sendMessage(Color.RED.wrap("You were removed from " + leader.getName() + "'s Five Seals party."));

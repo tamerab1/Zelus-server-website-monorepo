@@ -1,6 +1,7 @@
 package io.ruin.model.activities.bosses.instancetoken.maphandlers;
 
 import io.ruin.model.activities.ActivityTimer;
+import io.ruin.model.activities.bosses.Leviathan;
 import io.ruin.model.activities.bosses.instancetoken.MapHandler;
 import io.ruin.model.entity.npc.NPC;
 import io.ruin.model.entity.player.Player;
@@ -133,6 +134,11 @@ public class LeviathanMapHandler extends MapHandler {
 
 	@Override
 	public void destroy() {
+		// debris boulders are world objects: clear them before the npc (and its death listener) goes away
+		npcs.forEach(npc -> {
+			if (npc.getCombat() instanceof Leviathan leviathan)
+				leviathan.clearDebris();
+		});
 		getTileBlockPositions().forEach(pos -> Tile.get(pos, true).unflagUnmovable());
 		super.destroy();
 	}

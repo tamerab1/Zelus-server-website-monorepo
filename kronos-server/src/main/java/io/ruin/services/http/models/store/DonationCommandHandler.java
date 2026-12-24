@@ -20,6 +20,8 @@ import java.util.List;
 
 public class DonationCommandHandler {
 
+	private static final java.util.Set<String> GRANTED_BASKETS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
 	public static void handleClaim(Player player) {
 		var elapsedMS = System.currentTimeMillis() - player.lastClaimDonation;
 		if (elapsedMS <= 30_000) {
@@ -70,6 +72,10 @@ public class DonationCommandHandler {
 		List<String> successfulRequests = new ArrayList<String>();
 		for (DonationViewModel viewModel : basket.viewModels) {
 			successfulRequests.add(viewModel.basketModel.id);
+			// items are granted before the website confirms the claim: if that confirm fails or is slow, the next ::claim
+			// gets the same basket again. Grant each basket once per server run and just re-send its confirm
+			if (!GRANTED_BASKETS.add(viewModel.basketModel.id))
+				continue;
 
 			for (DonationIngameItems.IngameItem item : viewModel.inGameItems.items) {
 				Item newItem = new Item(item.itemId, item.amount);

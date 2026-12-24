@@ -44,7 +44,7 @@ public class Cloud extends NPC {
 		moveOrb();
 		for (Player player : this.localPlayers()) {
 			if (player.getPosition().isWithinDistance(this.getPosition(), 0)) {
-				player.hit(new Hit().fixedDamage(25));
+				player.hit(new Hit().randDamage(20)); // OSRS lightning cloud max hit
 				PhantomMuspah b = (PhantomMuspah) boss.getCombat();
 				b.damagedPlayer = true;
 			}

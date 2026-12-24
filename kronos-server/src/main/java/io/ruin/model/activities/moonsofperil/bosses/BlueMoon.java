@@ -15,7 +15,7 @@ import io.ruin.model.World;
 import java.util.*;
 
 /**
- * Blue Moon (npc 13017, 500 HP, flat armour 5).
+ * Blue Moon (npc 13017, 500 HP, flat armour -5).
  * <ul>
  * <li>Curse of the Moon (cold): each landed combo hit adds 1/2/5 stacks, decaying 2 every 5 ticks. At 3+ stacks the
  * player's attacks slow by a tick. Relighting both braziers clears it.</li>

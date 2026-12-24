@@ -450,10 +450,6 @@ public final class FiveSealsShop {
 	}
 
 	static void removeSupplies(Player p) {
-		for (int id : SUPPLY_ITEMS) {
-			int n = p.getInventory().getAmount(id);
-			if (n > 0)
-				p.getInventory().remove(id, n);
-		}
+		FiveSealsRun.purge(p, SUPPLY_ITEMS);
 	}
 }

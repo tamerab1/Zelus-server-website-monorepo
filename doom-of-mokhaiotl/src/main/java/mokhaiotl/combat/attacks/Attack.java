@@ -17,6 +17,11 @@ import java.util.List;
 public interface Attack {
 	void invoke(Player target, NPCCombat mokhaiotl);
 
+	/** True once the fight is over (boss dead, or removed because the instance was destroyed). */
+	default boolean isOver(NPCCombat mokhaiotl) {
+		return mokhaiotl.isDead() || mokhaiotl.getNpc().isRemoved();
+	}
+
 	default List<Position> getArenaPositions(NPCCombat mokhaiotl) {
 		var mokhaiotlPos = mokhaiotl.getNpc().getPosition();
 		var region = mokhaiotlPos.getRegion();

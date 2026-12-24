@@ -50,6 +50,10 @@ public class InputHandler implements Incoming {
 	}
 
 	private static void handleCount(Player player, int value) {
+		// the count box only lets a real client type digits: a negative count is a forged packet. Clamp it here once
+		// instead of trusting every one of the hundreds of "Enter amount" callbacks to reject it (balance -= amount ...)
+		if (value < 0)
+			value = 0;
 		var consumer = player.consumerInt;
 		if (consumer != null) {
 			player.consumerInt = null;

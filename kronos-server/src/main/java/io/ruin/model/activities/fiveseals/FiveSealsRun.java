@@ -186,7 +186,14 @@ public class FiveSealsRun {
 	private void tick() {
 		if (io.ruin.Server.currentTick() % 2 == 0)
 			keepHunting();
-		members.removeIf(p -> !p.isOnline() || !map.isIn(p));
+		// normally the map's exit listener (left) already did this; never keep a stray member, or their run-only death
+		// listener (a safe death) would follow them out of the instance
+		for (Player p : new ArrayList<>(members)) {
+			if (!p.isOnline() || !map.isIn(p)) {
+				members.remove(p);
+				cleanupPlayer(p);
+			}
+		}
 		if (members.isEmpty()) {
 			fail(null);
 			return;
@@ -665,10 +672,25 @@ public class FiveSealsRun {
 
 	/** the seal's resources never leave the run */
 	static void removeResources(Player p) {
-		for (int id : new int[] { KARNWOOD_LOGS, BLOODGOLD_ORE }) {
-			int n = p.getInventory().getAmount(id);
-			if (n > 0)
-				p.getInventory().remove(id, n);
+		purge(p, KARNWOOD_LOGS, BLOODGOLD_ORE);
+	}
+
+	/**
+	 * Takes every copy of these run-only items (and their notes) from the inventory and the bank: ::bank opens anywhere,
+	 * so a run's items could otherwise be banked inside it and kept.
+	 */
+	static void purge(Player p, int... ids) {
+		for (int id : ids) {
+			ObjType def = ObjType.get(id);
+			int noted = def == null ? -1 : def.notedId;
+			for (int item : noted > 0 ? new int[] { id, noted } : new int[] { id }) {
+				int n = p.getInventory().getAmount(item);
+				if (n > 0)
+					p.getInventory().remove(item, n);
+				n = p.getBank().getAmount(item);
+				if (n > 0)
+					p.getBank().remove(item, n);
+			}
 		}
 	}
 

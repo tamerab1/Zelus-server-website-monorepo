@@ -1,6 +1,7 @@
 package io.ruin.model.activities.bosses;
 
 import discord.webhooks.notifications.RareDropHook;
+import io.ruin.Server;
 import io.ruin.api.utils.NumberUtils;
 import io.ruin.api.utils.Random;
 import io.ruin.cache.Color;
@@ -36,7 +37,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -85,16 +88,132 @@ public class SolHeredit extends NPCCombat {
 	@Override
 	public void init() {
 		npc.deathEndListener = (entity, killer, killHit) -> {
-			rewardPlayer(killer.player);
+			GRAPPLES.values().removeIf(g -> g.sol == npc);
+			perfectParryPlayer = null;
+			if (killer != null && killer.player != null)
+				rewardPlayer(killer.player);
 			npc.remove();
 		};
 		bossBounds = new Bounds(npc.getPosition().getRegion().baseX + 24, npc.getPosition().getRegion().baseY + 26, npc.getPosition().getRegion().baseX + 41, npc.getPosition().getRegion().baseY + 43, 0);
-		npc.hitListener = new HitListener().preDamage(this::preDamage).postDamage(this::postDamage);
+		npc.hitListener = new HitListener().preDefend(this::perfectParryPreDefend)
+				.postDefend(this::perfectParryPostDefend).preDamage(this::preDamage).postDamage(this::postDamage);
 	}
 
+	/* Karn cap (owner decision 2026-12-24): no single hit on Sol above 120. */
 	private void preDamage(Hit hit) {
 		if (hit.damage > 120)
 			hit.damage = 120;
+	}
+
+	/*
+	 * Grapple (OSRS, from 75%): Sol calls out one of five gear slots. The player has 4 ticks to click that slot in
+	 * the worn-equipment tab: ticks 1-3 parry it, tick 4 is a perfect parry (their next attack within 5 ticks is a
+	 * guaranteed max hit). Failing it costs up to 45 damage.
+	 */
+	private static final int GRAPPLE_WINDOW = 4;
+	private static final int GRAPPLE_MAX = 45;
+	private static final int PERFECT_PARRY_TICKS = 5;
+	private static final int[] GRAPPLE_SLOTS = {
+		Equipment.SLOT_CHEST, Equipment.SLOT_CAPE, Equipment.SLOT_HANDS, Equipment.SLOT_LEGS, Equipment.SLOT_FEET
+	};
+	private static final String[] GRAPPLE_CALLS = {
+		"I'LL CRUSH YOUR BODY!", "I'LL BREAK YOUR BACK!", "I'LL TWIST YOUR HANDS OFF!", "I'LL BREAK YOUR LEGS!",
+		"I'LL CUT YOUR FEET OFF!"
+	};
+
+	private static final class Grapple {
+		final NPC sol;
+		final int slot;
+		final long startTick;
+		boolean parried;
+		boolean perfect;
+
+		Grapple(NPC sol, int slot, long startTick) {
+			this.sol = sol;
+			this.slot = slot;
+			this.startTick = startTick;
+		}
+	}
+
+	/** Active grapples by player. Entries expire on their own, so death, logout or leaving can't leave one stuck. */
+	private static final Map<Player, Grapple> GRAPPLES = new ConcurrentHashMap<>();
+
+	private Player perfectParryPlayer;
+	private long perfectParryUntil;
+	private Hit perfectParryHit;
+
+	/**
+	 * Called from the worn-equipment tab before a slot click is handled.
+	 * @return true if Sol's grapple used the click (the item must not be removed or operated).
+	 */
+	public static boolean handleGrappleClick(Player player, int slot) {
+		if (player == null)
+			return false;
+		Grapple grapple = GRAPPLES.get(player);
+		if (grapple == null)
+			return false;
+		long elapsed = Server.currentTick() - grapple.startTick;
+		if (elapsed > GRAPPLE_WINDOW || grapple.sol.isRemoved() || grapple.sol.getHp() < 1) {
+			GRAPPLES.remove(player, grapple);
+			return false;
+		}
+		// Swallow every gear click while grappled so a misclick doesn't take armour off.
+		if (grapple.parried || slot != grapple.slot)
+			return true;
+		grapple.parried = true;
+		grapple.perfect = elapsed >= GRAPPLE_WINDOW;
+		player.sendMessage(grapple.perfect ? Color.DARK_GREEN.wrap("Perfect parry! Your next attack will be empowered.")
+			: "You parry Sol's grapple.");
+		return true;
+	}
+
+	private void grappleAttack(Player player) {
+		List<Integer> worn = new ArrayList<>();
+		for (int i = 0; i < GRAPPLE_SLOTS.length; i++) {
+			// An empty slot can't be clicked in the client, so only call out worn ones.
+			if (player.getEquipment().get(GRAPPLE_SLOTS[i]) != null)
+				worn.add(i);
+		}
+		if (worn.isEmpty())
+			return;
+		int index = Random.get(worn);
+		Grapple grapple = new Grapple(npc, GRAPPLE_SLOTS[index], Server.currentTick());
+		GRAPPLES.put(player, grapple);
+		npc.forceText(GRAPPLE_CALLS[index]);
+		player.sendMessage(Color.RED.wrap("Sol Heredit grapples you: " + GRAPPLE_CALLS[index]));
+		World.startEvent(e -> {
+			e.delay(GRAPPLE_WINDOW + 1);
+			GRAPPLES.remove(player, grapple);
+			if (npc.isRemoved() || npc.getHp() < 1 || player.getHp() < 1 || targetIsNotInBossRegion())
+				return;
+			if (grapple.perfect) {
+				perfectParryPlayer = player;
+				perfectParryUntil = Server.currentTick() + PERFECT_PARRY_TICKS;
+			} else if (!grapple.parried) {
+				damagedPlayer = true;
+				player.hit(new Hit().randDamage(GRAPPLE_MAX));
+			}
+		});
+	}
+
+	private void perfectParryPreDefend(Hit hit) {
+		if (perfectParryPlayer == null || hit.attacker == null || hit.attacker.player != perfectParryPlayer)
+			return;
+		if (Server.currentTick() > perfectParryUntil) {
+			perfectParryPlayer = null;
+			return;
+		}
+		perfectParryPlayer = null;
+		perfectParryHit = hit;
+		hit.ignoreDefence();
+	}
+
+	private void perfectParryPostDefend(Hit hit) {
+		if (hit != perfectParryHit)
+			return;
+		perfectParryHit = null;
+		if (!hit.isBlocked())
+			hit.damage = hit.maxDamage;
 	}
 
 	private boolean usingSpear(Player player) {
@@ -111,11 +230,9 @@ public class SolHeredit extends NPCCombat {
 					usedNonSolWeapon = true;
 			} else usedNonSolWeapon = true;
 		}
-		if (phase < 2)
-			npc.getCombat().getInfo().attack_ticks = 10;
-
-		if (Objects.isNull(target.player))
+		if (target == null || Objects.isNull(target.player))
 			return;
+		int phaseBefore = phase;
 
 		if (getHpPercentage() < 90 && phase == 1) {
 			phase = 2;
@@ -127,7 +244,6 @@ public class SolHeredit extends NPCCombat {
 			phase = 3;
 			spawnMoltenSand(target.player);
 			spawnPrism(target.player);
-			npc.getCombat().getInfo().attack_ticks = 8;
 			npc.forceText("Impressive. Let's see how you handle this...");
 		} else if (getHpPercentage() < 50 && phase == 3) {
 			phase = 4;
@@ -144,6 +260,18 @@ public class SolHeredit extends NPCCombat {
 			npc.forceText("LET'S END THIS!");
 			spawnMoltenSand(target.player);
 		}
+		// OSRS: every phase opens with a spear attack.
+		if (phase != phaseBefore)
+			forceSpear = true;
+	}
+
+	/**
+	 * OSRS: spear attacks take 7 ticks and shield slams 6 until phase 3 (75%), then 1 tick faster.
+	 * Kept per fight; the shared combat info must not be written to.
+	 */
+	@Override
+	protected void afterAttack() {
+		updateLastAttack(nextAttackTicks);
 	}
 
 	private int getHpPercentage() {
@@ -159,37 +287,41 @@ public class SolHeredit extends NPCCombat {
 
 	int lastAttack = 0;
 
-	boolean canAttack = true;
+	/** Blocks normal attacks while the triple attack plays out; expires on its own if the combo is cancelled. */
+	TickDelay comboInProgress = new TickDelay();
 	TickDelay comboDelay = new TickDelay();
+	boolean forceSpear = true;
+	int nextAttackTicks = 10;
 
 	@Override
 	public boolean attack() {
-		if (!canAttack)
+		if (comboInProgress.isDelayed() || !target.isPlayer())
 			return false;
 		if (!timerStarted) {
 			timerStarted = true;
 			target.player.solHereditTimer = new ActivityTimer();
 		}
-		if (phase > 1) {
+		boolean fast = phase >= 3;
+		if (phase > 1 && !forceSpear) {
 			if (Random.get(10) == 0 && comboDelay.remaining() < 1) {
 				comboDelay.delay(30);
-				canAttack = false;
+				if (phase >= 3 && Random.get(1) == 0) {
+					comboInProgress.delay(GRAPPLE_WINDOW + 2);
+					nextAttackTicks = 1;
+					grappleAttack(target.player);
+					return true;
+				}
+				// 3 + 3 + (3 or 4) ticks of hits, then 5 ticks of recovery.
+				comboInProgress.delay(phase >= 4 ? 15 : 14);
+				nextAttackTicks = 1;
 				comboAttack(target.player);
 				return true;
 			}
 		}
-		if (Random.get(1) == 0) {
-			if (lastAttack == 1) {
-				lastAttack = 0;
-				shieldPattern(target.player, 5);
-				return true;
-			} else {
-				lastAttack = 1;
-				shieldPattern(target.player, 4);
-				return true;
-			}
-
-		} else {
+		if (forceSpear || Random.get(1) != 0) {
+			forceSpear = false;
+			nextAttackTicks = fast ? 6 : 7;
+			// Spear 1 opens; Spear 2 only ever follows Spear 1.
 			if (lastAttack != 4) {
 				lastAttack = 4;
 				spearSpecialOne(target.player);
@@ -197,6 +329,15 @@ public class SolHeredit extends NPCCombat {
 				lastAttack = 3;
 				spearSpecialTwo(target.player);
 			}
+			return true;
+		}
+		nextAttackTicks = fast ? 5 : 6;
+		if (lastAttack == 1) {
+			lastAttack = 0;
+			shieldPattern(target.player, 5);
+		} else {
+			lastAttack = 1;
+			shieldPattern(target.player, 4);
 		}
 		return true;
 	}
@@ -213,11 +354,12 @@ public class SolHeredit extends NPCCombat {
 		if (prismTicksUntilLight > 0) {
 			prismTicksUntilLight--;
 		}
-		if (phase == 6) {
-			if (moltenTicks++ == 10) {
+		// OSRS enrage: one more molten tile every 3 ticks somewhere in the 9x9 around the player.
+		if (phase == 6 && npc.getHp() > 0) {
+			if (++moltenTicks >= 3) {
 				moltenTicks = 0;
-				if (target != null)
-					spawnMoltenSand(target.player);
+				if (target != null && target.player != null)
+					spawnSingleMoltenTile(target.player);
 			}
 		}
 		for (Position pos : moltenPositions) {
@@ -787,20 +929,43 @@ public class SolHeredit extends NPCCombat {
 	}
 
 
+	private void spawnSingleMoltenTile(Player player) {
+		Position centre = player.getPosition();
+		List<Position> free = new ArrayList<>();
+		for (int x = centre.getX() - 4; x <= centre.getX() + 4; x++) {
+			for (int y = centre.getY() - 4; y <= centre.getY() + 4; y++) {
+				Position pos = new Position(x, y, 0);
+				if (pos.inBounds(bossBounds) && moltenPositions.stream().noneMatch(pos::equals))
+					free.add(pos);
+			}
+		}
+		if (free.isEmpty())
+			return;
+		Position pos = Random.get(free);
+		World.sendGraphics(2698, 0, 0, pos);
+		World.startEvent(e -> {
+			e.delay(2);
+			if (npc.getHp() > 0 && !npc.isRemoved())
+				moltenPositions.add(pos);
+		});
+	}
+
 	private void spawnMoltenSand(Player player) {
 		if (player == null)
 			return;
 		Position startPosition = player.getPosition().copy();
 		List<Position> spawnPositions = new ArrayList<>();
 		List<Position> impactPositions = new ArrayList<>();
-		for (int x = startPosition.getX() - 9; x < startPosition.getX() + 9; x++) {
-			for (int y = startPosition.getY() - 9; y < startPosition.getY() + 9; y++) {
+		// OSRS: 6 tiles (one on the player) within a 9x9 square centred on the player.
+		for (int x = startPosition.getX() - 4; x <= startPosition.getX() + 4; x++) {
+			for (int y = startPosition.getY() - 4; y <= startPosition.getY() + 4; y++) {
 				Position pos = new Position(x, y, 0);
 				if (pos.inBounds(bossBounds))
 					spawnPositions.add(pos);
 			}
 		}
-		for (int i = 0; i < 5; i++) {
+		spawnPositions.removeIf(pos -> pos.equals(startPosition));
+		for (int i = 0; i < 5 && !spawnPositions.isEmpty(); i++) {
 			Position pos = Random.get(spawnPositions);
 			spawnPositions.remove(pos);
 			currentMoltenPositions.add(pos);
@@ -823,7 +988,7 @@ public class SolHeredit extends NPCCombat {
 			e.delay(2);
 			currentMoltenPositions.forEach(pos -> {
 				World.sendGraphics(-1, 0, 0, pos);
-				if (!moltenPositions.contains(pos))
+				if (moltenPositions.stream().noneMatch(pos::equals))
 					moltenPositions.add(pos);
 			});
 			currentMoltenPositions.clear();
@@ -941,11 +1106,6 @@ public class SolHeredit extends NPCCombat {
 					}
 				}
 
-				// After the final attack, allow the NPC to attack again after a delay
-				if (i == 2) {
-					e.delay(5);
-					canAttack = true;
-				}
 			}
 		});
 	}
@@ -1002,8 +1162,7 @@ public class SolHeredit extends NPCCombat {
 					else prismTicksUntilLight = 30;
 				}
 			}
-			if (npc.getHp() < 1)
-				prism.remove();
+			prism.remove();
 		});
 
 

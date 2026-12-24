@@ -29,6 +29,15 @@ public class ItemBreakingHandler {
 		if (breakItems == null) {
 			return;
 		}
+		// the selection (and the high-tier / perked confirmation) can outlive the item: remove() on an item that already
+		// left the inventory does nothing, and the minerals were still paid
+		if (itemToBreak.getContainer() != player.getInventory()) {
+			return;
+		}
+		// free spawned / rental (phantom) gear must never break down into real minerals
+		if (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, itemToBreak, "broken down")) {
+			return;
+		}
 
 		player.sendMessage("You successfully broke down your item" + (itemToBreak.getAmount() > 1 ? "s into minerals." : " into minerals."));
 		List<Item> items = new ArrayList<>();

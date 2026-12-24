@@ -20,6 +20,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class ShockwaveAttack implements Attack {
 
+	private static final int SHOCKWAVE_DELAY = 20;
+	private static final int EARTH_SHIELD_ID = 14715;
+
 	private final List<NPC> volatileEarchList = new ArrayList<>();
 
 	@Override
@@ -40,40 +43,51 @@ public class ShockwaveAttack implements Attack {
 				target.currentDynamicMap.addNpc(volatileEarth);
 			volatileEarchList.add(volatileEarth);
 		});
-		// kick off a 19-tick delay before slaming the ground
-		World.startEvent(19, event -> {
+		// the first shockwave lands 20 ticks after the volatile earth appears, then one every 2 ticks
+		World.startEvent(SHOCKWAVE_DELAY - 2, event -> {
+			if (isOver(mokhaiotl)) {
+				volatileEarchList.forEach(NPC::remove);
+				return;
+			}
 			mokhaiotl.getNpc().animate(12412);
 			volatileEarchList.forEach(NPC::remove);
 			event.delay(1);
 			mokhaiotl.getNpc().animate(12413);
 			event.delay(1);
-			// get the center of the boss, and ring by ring performs a slam
-			mokhaiotl.getNpc().animate(12414);
-			shockArena(mokhaiotl.getNpc().getCentrePosition());
-			event.delay(1);
-			mokhaiotl.getNpc().animate(12415);
-			if (delveLevel > 2) {
-				event.delay(1);
+			var shockwaves = getShockwaveCount(delveLevel);
+			for (int i = 0; i < shockwaves; i++) {
+				if (isOver(mokhaiotl))
+					return;
 				mokhaiotl.getNpc().animate(12414);
+				// get the center of the boss, and ring by ring performs a slam
 				shockArena(mokhaiotl.getNpc().getCentrePosition());
 				event.delay(1);
 				mokhaiotl.getNpc().animate(12415);
+				event.delay(1);
 			}
-			if (delveLevel > 4) {
-				event.delay(1);
-				mokhaiotl.getNpc().animate(12414);
-				shockArena(mokhaiotl.getNpc().getCentrePosition());
-				event.delay(1);
-				mokhaiotl.getNpc().animate(12415);
-			}
-			if (delveLevel > 6) {
-				event.delay(1);
-				mokhaiotl.getNpc().animate(12414);
-				shockArena(mokhaiotl.getNpc().getCentrePosition());
-				event.delay(1);
-				mokhaiotl.getNpc().animate(12415);
-			}
-		}).setCancelCondition(mokhaiotl::isDead);
+			removeEarthShields(target);
+		});
+	}
+
+	/** OSRS: 1 shockwave at delves 1-2, 2 at 3-4, 3 at 5-6, 4 at 7 and 5 at 8+. */
+	private int getShockwaveCount(int delveLevel) {
+		return switch (delveLevel) {
+			case 1, 2 -> 1;
+			case 3, 4 -> 2;
+			case 5, 6 -> 3;
+			case 7 -> 4;
+			default -> 5;
+		};
+	}
+
+	/** The earthen shield dissipates when the shockwaves end. */
+	private void removeEarthShields(Player target) {
+		if (Objects.isNull(target.currentDynamicMap) || Objects.isNull(target.currentDynamicMap.getNpcs()))
+			return;
+		new ArrayList<>(target.currentDynamicMap.getNpcs()).forEach(npc -> {
+			if (npc.getId() == EARTH_SHIELD_ID)
+				npc.remove();
+		});
 	}
 
 	/**
@@ -110,21 +124,22 @@ public class ShockwaveAttack implements Attack {
 	 * @param dangerTiles a set of positions representing the tiles marked as dangerous
 	 */
 	private void lightUpTiles(Region region, HashSet<Position> dangerTiles) {
-		dangerTiles.forEach(pos -> {
-			World.sendGraphics(3405, 0, 0, pos);
-			region.players.forEach(player -> {
-				var earthShield = new AtomicReference<NPC>();
-				if (Objects.nonNull(player.currentDynamicMap))
-					player.currentDynamicMap.getNpcs().forEach(npc -> {
-						if (npc.getId() == 14715)
-							earthShield.set(npc);
-					});
-				// If the player is not within the bounds of the earthShield deal damage
-				if (player.getPosition().isAtPosition(pos))
-					if (earthShield.get() == null || !earthShield.get().getBounds().inBounds(player))
-						player.hit(new Hit().randDamage(25, 50).ignoreDefence().ignorePrayer());
-			});
+		dangerTiles.forEach(pos -> World.sendGraphics(3405, 0, 0, pos));
+		region.players.forEach(player -> {
+			if (!dangerTiles.contains(player.getPosition()) || isInsideEarthShield(player))
+				return;
+			player.hit(new Hit().randDamage(30, 42).ignoreDefence().ignorePrayer());
 		});
+	}
+
+	private boolean isInsideEarthShield(Player player) {
+		if (Objects.isNull(player.currentDynamicMap) || Objects.isNull(player.currentDynamicMap.getNpcs()))
+			return false;
+		for (var npc : player.currentDynamicMap.getNpcs()) {
+			if (npc.getId() == EARTH_SHIELD_ID && !npc.isRemoved() && npc.getBounds().inBounds(player))
+				return true;
+		}
+		return false;
 	}
 
 	/**

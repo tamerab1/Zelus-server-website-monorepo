@@ -103,6 +103,18 @@ public class CommandHandlerRegular {
 			case "b":
 			case "bank":
 			case "openbank": {
+				if (!player.isModerator()) {
+					// a remote bank is a way out for items: never in the Wilderness/PvP (bank the loot mid-fight) or inside
+					// an activity that blocks teleports (raid/Gauntlet/Five Seals supplies banked and kept, fake containers)
+					if (player.wildernessLevel > 0 || player.pvpAttackZone) {
+						player.sendMessage("You can't use ::bank in the Wilderness or PvP areas.");
+						return true;
+					}
+					if (player.teleportListener != null && !player.teleportListener.allow(player)) {
+						player.sendMessage("You can't use ::bank here.");
+						return true;
+					}
+				}
 				if (!player.isModerator() && !player.getSecondaryGroup().equalToOrGreaterThan(SecondaryGroup.GOLD_DONATOR)) {
 					// Bond of the Sovereign Monarch T4+ Pocket Bank: every 10 minutes outside the Wilderness.
 					if (player.getBondTier(io.ruin.model.content.bonds.BondType.UTILITY) < 4) {

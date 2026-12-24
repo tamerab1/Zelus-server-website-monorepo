@@ -313,16 +313,20 @@ public class ActionButtonHandler {
 						break;
 				}
 				break;
-			case 887:
+			case 887: {
+				var game = player.getGamble().getGambleGameManager();
+				if (game == null)
+					break; // the game was already paid out
 				switch (childId) {
 					case 19:
-						player.getGamble().getGambleGameManager().HandleBlackJackHit(player);
+						game.HandleBlackJackHit(player);
 						break;
 					case 16:
-						player.getGamble().getGambleGameManager().HandleBlackJackStick(player);
+						game.HandleBlackJackStick(player);
 						break;
 				}
 				break;
+			}
 		}
 		if (interfaceId != ComponentID.LOGIN_CLICK_TO_PLAY_GROUP_ID && player.inTutorial && interfaceId != Interface.LOGOUT
 				&& !dialogue && interfaceId != Interface.STARTER_INTERFACE

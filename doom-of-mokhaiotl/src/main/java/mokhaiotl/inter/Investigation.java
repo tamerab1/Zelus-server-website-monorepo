@@ -9,12 +9,13 @@ import io.ruin.model.inter.actions.SimpleAction;
 import io.ruin.model.inter.dialogue.YesNoDialogue;
 import io.ruin.model.item.Item;
 import io.ruin.utility.CS2Script;
+import mokhaiotl.combat.MokhaiotlCombat;
 import mokhaiotl.loc.BurrowHole;
 import mokhaiotl.loot.Loot;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * @author Glabay | Glabay-Studios
@@ -28,7 +29,10 @@ public class Investigation {
 
 	public static void register() {
 		InterfaceHandler.register(INVESTIGATION_INTERFACE, handler -> {
-			handler.actions[14] = (SimpleAction) Investigation::confirmation;
+			handler.actions[14] = (SimpleAction) player -> {
+				if (BurrowHole.canDescend(player))
+					confirmation(player);
+			};
 			handler.actions[23] = (SimpleAction) player -> {
 				player.closeInterface(ToplevelComponent.MAINMODAL);
 				BurrowHole.jumpIntoBurrowHole(player, null);
@@ -37,7 +41,8 @@ public class Investigation {
 	}
 
 	public static void openInterfaceForPlayer(Player player) {
-		var delveLevel = player.get("MOKHAIOTL_DELVE_LEVEL", 1);
+		player.remove(Loot.CHEST_OPEN_KEY);
+		int delveLevel = player.get("MOKHAIOTL_DELVE_LEVEL", 1);
 		player.getPacketSender().sendClientScript(2889, 19857413, 19857416, 19857414, 19857415, 19857417, 19857420, 19857422, 19857423, 19857424, 19857429, 19857427, 19857428, 19857425, 19857426, 0);
 		player.getPacketSender().sendClientScript(2524, -1, -1);
 		player.openInterface(ToplevelComponent.MAINMODAL, INVESTIGATION_INTERFACE);
@@ -56,11 +61,11 @@ public class Investigation {
 	 * @return a formatted string representing the total value of the items in GP
 	 */
 	public static String calculateValue(Player player) {
-		var cashValue = new AtomicInteger(0);
+		var cashValue = new AtomicLong(0);
 		player.mokhaiotlRewardItems.forEach(item -> {
 			var value = item.getDef().value;
 			var amt = item.getAmount();
-			cashValue.addAndGet(value * amt);
+			cashValue.addAndGet((long) value * amt);
 		});
 		return "Value: %s GP".formatted(NumberUtils.formatNumber(cashValue.get()));
 	}
@@ -73,10 +78,13 @@ public class Investigation {
 					"not allowing you to proceed any further",
 				new Item(31099, 5),
 				() -> {
-					player.getMovement().teleport(1311, 9554, 0);
-					player.mokhaiotlRewardItems.forEach(item -> player.getInventory().addOrDrop(item));
-					player.mokhaiotlRewardItems.clear();
+					// the dialogue can be answered after the run already ended
+					if (!BurrowHole.canDescend(player))
+						return;
+					player.remove(MokhaiotlCombat.CAN_DESCEND_KEY);
+					Loot.claim(player, false);
 					player.currentDynamicMap = null;
+					player.getMovement().teleport(1311, 9554, 0);
 				}
 			)
 		);

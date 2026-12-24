@@ -4,6 +4,7 @@ import io.ruin.model.entity.npc.NPC;
 import io.ruin.model.map.Bounds;
 import io.ruin.model.map.Position;
 import io.ruin.utility.Random;
+import yama.combat.VoidFlare;
 import yama.combat.Yama;
 import yama.combat.util.Direction;
 import yama.combat.util.Hazard;
@@ -28,8 +29,10 @@ public class VoidFlares extends Hazard {
 			Position shadowPosition = eastSpawnBounds.randomPosition();
 			NPC fire = new NPC(14179).spawn(firePosition);
 			fire.getCombat().setAllowRespawn(false);
+			((VoidFlare) fire.getCombat()).setYama(npc);
 			NPC shadow = new NPC(17028).spawn(shadowPosition);
 			shadow.getCombat().setAllowRespawn(false);
+			((VoidFlare) shadow.getCombat()).setYama(npc);
 	}
 
 	public void spawnOneVoidflare(NPC npc) {
@@ -51,7 +54,13 @@ public class VoidFlares extends Hazard {
 
 		int nextFlare = Random.get(1) == 0 ? 14179 : 17028;
 		NPC flare = new NPC(nextFlare).spawn(spawnPos);
+		flare.getCombat().setAllowRespawn(false);
+		// OSRS phase 3: flares spawn at half health and hit for 23-25 if they charge fully
 		flare.setHp(flare.getMaxHp() / 2);
+		VoidFlare flareCombat = (VoidFlare) flare.getCombat();
+		flareCombat.setYama(npc);
+		flareCombat.setExplosionDamage(23, 25);
+		flareCombat.setSlot(dir);
 		yama.getOccupiedVoidflarePositions().put(dir, flare.getId());
 	}
 

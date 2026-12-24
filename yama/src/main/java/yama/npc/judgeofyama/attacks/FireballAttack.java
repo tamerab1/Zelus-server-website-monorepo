@@ -16,7 +16,8 @@ public class FireballAttack {
 			int delay = FIRE_BALL_PROJECTILE.send(npc, targetPosition);
 			e.delay(World.getTicks(delay) + 1);
 			if(player.getPosition().distance(targetPosition) < 1) {
-				player.hit(new Hit(npc).randDamage(35, 50));
+				// OSRS final-tile AoE max hit: 18
+				player.hit(new Hit(npc).randDamage(18));
 			}
 			World.sendGraphics(2856, 0, 0, targetPosition);
 		});

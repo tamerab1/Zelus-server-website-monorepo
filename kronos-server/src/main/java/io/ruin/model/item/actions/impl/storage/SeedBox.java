@@ -64,8 +64,8 @@ public class SeedBox {
 		for (var seed : player.getInventory().getItems()) {
 			if (SeedBox.isSeed(seed)) {
 				added += seed.getAmount();
+				// addToSeedBox takes the seeds out itself (a second remove here, by the box's id, deleted seed boxes)
 				player.getSeedBox().addToSeedBox(player, seed);
-				player.getInventory().remove(item.getId(), seed.getAmount());
 			}
 		}
 		if (added > 0)
@@ -95,7 +95,11 @@ public class SeedBox {
 				return;
 			if (seedSize == 0)
 				continue;
-			player.getInventory().add(seedId, seedSize);
+			int added = player.getInventory().add(seedId, seedSize);
+			if (added < seedSize) { // a full stack: keep the rest in the box
+				entry.setValue(seedSize - added);
+				return;
+			}
 			iterator.remove();
 		}
 	}
@@ -131,21 +135,36 @@ public class SeedBox {
 
 	public void addToSeedBox(Player player, Item seed) {
 		if (isSeed(seed)) {
-			player.getSeedBox().seeds.merge(seed.getId(), seed.getAmount(), Integer::sum);
-			player.sendMessage("Added " + seed.getAmount() + " x " + seed.getDef().name + " to your seed box.");
-			player.getInventory().remove(seed);
+			int stored = player.getSeedBox().seeds.getOrDefault(seed.getId(), 0);
+			int amount = (int) Math.min(seed.getAmount(), (long) Integer.MAX_VALUE - stored); // no overflow past int
+			if (amount <= 0)
+				return;
+			amount = player.getInventory().remove(seed.getId(), amount, seed.copyOfAttributes());
+			if (amount <= 0)
+				return;
+			player.getSeedBox().seeds.put(seed.getId(), stored + amount);
+			player.sendMessage("Added " + amount + " x " + seed.getDef().name + " to your seed box.");
 		}
 		else player.sendMessage("You can't add this to your seed box.");
 	}
 
 	public void emptyToBank(Player player) {
-		for (var entry : seeds.entrySet()) {
-			int seedId = entry.getKey();
+		// iterator: removing from the map inside a for-each threw ConcurrentModificationException after the first seed
+		var iterator = seeds.entrySet().iterator();
+		while (iterator.hasNext()) {
+			var entry = iterator.next();
 			int seedAmount = entry.getValue();
-			if (seedAmount > 0) {
-				player.getBank().add(seedId, seedAmount);
-				player.getSeedBox().seeds.remove(seedId);
+			if (seedAmount <= 0) {
+				iterator.remove();
+				continue;
 			}
+			int banked = Math.max(0, player.getBank().add(entry.getKey(), seedAmount));
+			if (banked < seedAmount) {
+				entry.setValue(seedAmount - banked);
+				player.sendMessage("Not enough space in your bank.");
+				return;
+			}
+			iterator.remove();
 		}
 		player.sendMessage("Your seeds have been added to your bank.");
 	}

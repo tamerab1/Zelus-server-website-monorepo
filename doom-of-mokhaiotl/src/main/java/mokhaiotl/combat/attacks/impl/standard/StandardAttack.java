@@ -18,7 +18,29 @@ import mokhaiotl.combat.MokhaiotlCombat;
  */
 public class StandardAttack {
 
-	private final int MAX_DAMAGE = 54;
+	private static final int BURROWED_ID = 14709;
+
+	/**
+	 * OSRS max hit of the standard orbs per delve level. The wiki infobox lists no standard max for
+	 * delves 4 and 6, so those take the previous delve's value.
+	 */
+	public static int getMaxHit(int delveLevel, boolean burrowed) {
+		if (burrowed) {
+			return switch (delveLevel) {
+				case 1, 2, 3, 4, 5, 6 -> 55;
+				case 7 -> 56;
+				case 8 -> 58;
+				default -> 60;
+			};
+		}
+		return switch (delveLevel) {
+			case 1 -> 47;
+			case 2, 3, 4 -> 50;
+			case 5, 6 -> 53;
+			case 7 -> 57;
+			default -> 65;
+		};
+	}
 
 	protected void attemptToAnimate(MokhaiotlCombat boss) {
 		if (!boss.isBurrowed()) {
@@ -28,35 +50,34 @@ public class StandardAttack {
 	}
 
 	protected void fireProjectile(Player target, AttackStyle style, Projectile projectile, NPC mokhaiotl) {
-		fireProjectile(target, style, projectile, mokhaiotl.getCentrePosition(), mokhaiotl);
+		var maxHit = getMaxHit(target.get("MOKHAIOTL_DELVE_LEVEL", 1), mokhaiotl.getId() == BURROWED_ID);
+		fireOrb(target, style, projectile, mokhaiotl.getCentrePosition(), mokhaiotl, maxHit);
 	}
 
 	protected void fireProjectile(Player target, AttackStyle style, Projectile projectile, Position sourcePos) {
-		var delay = projectile.send(sourcePos, target);
-		var hit = projectileHit(null, target, style, delay);
-		target.hit(hit);
+		fireOrb(target, style, projectile, sourcePos, null, getMaxHit(target.get("MOKHAIOTL_DELVE_LEVEL", 1), false));
 	}
 
-	protected void fireProjectile(Player target, AttackStyle style, Projectile projectile, Position sourcePos,
-			NPC attacker) {
+	/**
+	 * Fires an orb at the target. Damage is decided on impact, so praying the right protection
+	 * before the orb lands blocks it completely.
+	 */
+	public static void fireOrb(Player target, AttackStyle style, Projectile projectile, Position sourcePos, NPC attacker,
+			int maxHit) {
 		var delay = projectile.send(sourcePos, target);
-		var hit = projectileHit(attacker, target, style, delay);
-		target.hit(hit);
-	}
-
-	private Hit projectileHit(NPC attacker, Player target, AttackStyle style, int delay) {
 		var hit = new Hit(attacker, style);
-		hit.randDamage(MAX_DAMAGE);
+		hit.randDamage(maxHit);
+		hit.ignorePrayer();
 		hit.delay(World.getTicks(delay) + 1);
 		hit.preDamage(ignored -> {
 			var protection = getProtectionPrayerForAttackStyle(style);
 			if (protection != null && target.getPrayer().isActive(protection))
 				hit.block();
 		});
-		return hit;
+		target.hit(hit);
 	}
 
-	private Prayer getProtectionPrayerForAttackStyle(AttackStyle style) {
+	private static Prayer getProtectionPrayerForAttackStyle(AttackStyle style) {
 		return switch (style) {
 			case CRUSH -> Prayer.PROTECT_FROM_MELEE;
 			case MAGIC -> Prayer.PROTECT_FROM_MAGIC;

@@ -21,6 +21,8 @@ public class AcidicAraxyte extends NPCCombat {
 
 	@Override
 	public boolean attack() {
+		if (npc.getId() == 13674)
+			return false;
 		rangedAttack();
 		return true;
 	}
@@ -41,6 +43,8 @@ public class AcidicAraxyte extends NPCCombat {
 
 	@Override
 	public void process() {
-
+		// Instance torn down: don't leave eggs/araxytes behind in the freed region.
+		if (npc.getPosition().getRegion().dynamicData == null)
+			npc.remove();
 	}
 }

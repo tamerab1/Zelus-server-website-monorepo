@@ -85,7 +85,9 @@ public class Alchemy extends Spell {
 		if (pet != null)
 			return 1;
 		var def = item.getDef().isNote() ? item.getDef().fromNote() : item.getDef();
-		return level == Level.LOW ? def.lowAlchValue : def.highAlchValue;
+		int value = level == Level.LOW ? def.lowAlchValue : def.highAlchValue;
+		// never more than a shop sells the item for: some shops sell items far under value (buy-and-alch loops)
+		return Math.min(value, io.ruin.model.shop.ShopManager.cheapestCoinPrice(def.id));
 	}
 
 	private static boolean alchValidate(Player player, Level level, Item item, int value) {

@@ -463,7 +463,9 @@ public class GroundItem extends Position {
 				player.getInventory().addOrDrop(id, amount, attributes);
 			}
 		}
-		else if (player.getInventory().add(id, amount, attributes) == 0) {
+		// all or nothing: a partial add (a stack that would pass 2,147,483,647, or a multi-item pile with too few free
+		// slots) still deleted the whole ground item, so the rest was lost
+		else if (!player.getInventory().hasRoomFor(id, amount) || player.getInventory().add(id, amount, attributes) == 0) {
 			player.sendMessage("Not enough space in your inventory.");
 			return;
 		}

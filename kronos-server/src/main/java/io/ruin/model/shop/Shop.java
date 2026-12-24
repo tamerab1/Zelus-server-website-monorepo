@@ -383,7 +383,10 @@ public class Shop {
 		if (itemDef.isCurrency()) {
 			return -1;
 		}
-		int value = (itemDef.value * priceRules.buysAt) / 100;
+		// long maths: value x buysAt overflowed int for items worth over ~21M (a wrapped price paid out garbage)
+		int value = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) itemDef.value * priceRules.buysAt / 100));
+		// never buy back for more than some shop sells it for (buy-cheap / sell-back loops)
+		value = Math.min(value, ShopManager.cheapestCoinPrice(itemDef.id));
 		if (generalStore) {
 			return value;
 		}
@@ -404,7 +407,7 @@ public class Shop {
 
 		if (itemForSlot != null) {
 			ObjType itemDef = itemForSlot.getDef().isNote() ? itemForSlot.getDef().fromNote() : itemForSlot.getDef();
-			int value = (itemDef.value * priceRules.sellsAt) / 100;
+			int value = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) itemDef.value * priceRules.sellsAt / 100));
 			if (itemForSlot.getPrice() <= 0) {
 				return value;
 			}

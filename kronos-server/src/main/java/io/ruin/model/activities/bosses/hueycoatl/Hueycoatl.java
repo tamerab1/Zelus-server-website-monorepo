@@ -476,6 +476,9 @@ public class Hueycoatl extends NPCCombat {
 		setLit(false);
 		for (int i = 0; i < 3; i++)
 			setEngraving(i, 0);
+		// wiki: anyone at the summit when she recovers is knocked back down to the starting point
+		for (Player p : summitPlayers())
+			p.getMovement().teleport(INSIDE);
 		startBodyPhase();
 	}
 
@@ -650,6 +653,7 @@ public class Hueycoatl extends NPCCombat {
 		head.animate(SHIELD_ACTIVATION);
 		announce("The Hueycoatl shields itself!");
 		tailSide = 0;
+		tailSwitching = false; // a switch event cut short by a reset must not leave the next tail immune
 		tail = new NPC(TAIL).spawn(TAIL_POS[0].getX(), TAIL_POS[0].getY(), 0, 0);
 		tail.animate(TAIL_APPEAR);
 		tail.hitListener = new HitListener().preDamage(Hueycoatl::tailPreDamage).postDamage(h -> {

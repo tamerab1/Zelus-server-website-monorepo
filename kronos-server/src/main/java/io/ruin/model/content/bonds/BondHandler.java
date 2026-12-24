@@ -227,6 +227,15 @@ public class BondHandler {
 			player.closeDialogue();
 			return;
 		}
+		int next = v.tier() + 1;
+		int upgradedId = type.itemId(next, v.attuned());
+		// a stack of bonds ascends one bond, not the whole stack (setId on a stack upgraded every bond in it for one cost)
+		boolean split = item.getAmount() > 1;
+		if (split && !player.getInventory().hasRoomFor(upgradedId, 1)) {
+			player.sendMessage("You need a free inventory space to ascend one bond from the stack.");
+			player.closeDialogue();
+			return;
+		}
 		int remaining = cost;
 		Item[] items = player.getInventory().getItems();
 		for (int s = 0; s < items.length && remaining > 0; s++) {
@@ -239,8 +248,12 @@ public class BondHandler {
 				remaining -= take;
 			}
 		}
-		int next = v.tier() + 1;
-		item.setId(type.itemId(next, v.attuned()));
+		if (split) {
+			item.incrementAmount(-1);
+			player.getInventory().add(upgradedId, 1);
+		} else {
+			item.setId(upgradedId);
+		}
 		player.closeDialogue();
 		player.sendMessage(Color.DARK_GREEN.wrap("Your " + type.bondName + " has ascended to "
 				+ (next >= BondType.MAX_TIER ? "MAX" : "Tier " + next) + "!"));

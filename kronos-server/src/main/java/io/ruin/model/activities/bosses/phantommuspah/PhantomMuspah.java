@@ -28,7 +28,43 @@ public class PhantomMuspah extends NPCCombat {
 	private final Projectile MAGIC_PROJECTILE = new Projectile(2327, 65, 20, 20, 15, 12, 15, 10);
 	private final Projectile RANGED_PROJECTILE = new Projectile(2329, 65, 20, 20, 15, 12, 15, 10);
 
+	/*
+	 * OSRS numbers. Form-switch damage thresholds are fractions of OSRS's 850 HP so they scale with Karn HP.
+	 */
+	private static final double RANGED_FORM_SWITCH_FRACTION = 100.0 / 850.0;
+	private static final double MELEE_FORM_SWITCH_FRACTION = 80.0 / 850.0;
+	private static final int HITS_BETWEEN_SWITCHES = 4;
+	private static final int RANGED_MAX = 61;
+	private static final int RANGED_PROTECTED_MAX = 9;
+	private static final int MAGIC_MAX = 72;
+	private static final int MELEE_MAX = 34;
+	private static final int HOMING_SPIKE_STEPS = 17; // 1 tile per 2 ticks, hardens after 34 ticks
+
+	/*
+	 * Final stand (OSRS: below 127 of 850 HP): teleport to the centre, 5 vulnerable ticks with an arena-wide shockwave
+	 * (up to 80 unless a spike stands between Muspah and the player), then a 75-point prayer shield that loses 2 per
+	 * Muspah attack and is drained further by Smite. While shielded Muspah takes no damage, attacks on a 5-tick cycle
+	 * (ranged on tick 1, magic on tick 4) and Soul Splits, healing 50% of the damage it deals.
+	 */
+	private static final double SHIELD_PHASE_HP_FRACTION = 127.0 / 850.0;
+	private static final int SHIELD_POINTS = 75;
+	private static final int SHIELD_DRAIN_PER_ATTACK = 2;
+	private static final int SHOCKWAVE_MAX = 80;
+	private static final int SPIKE_OBJECT = 46695;
+	private static final int SPIKE_RISING_OBJECT = 46693;
+	private static final int POST_SHIELD_SPIKES = 12;
+	private static final int ATTACKS_BETWEEN_SPIKE_WAVES = 4;
+
+	boolean finalStand = false;
+	boolean shieldTransition = false;
+	boolean shieldActive = false;
+	int shieldPoints = 0;
+	int attacksSinceSpikeWave = 0;
+	final List<Position> spikePositions = new ArrayList<>();
+
 	int formSwitchCounter = 0;
+	int hitsSinceSwitch = 0;
+	boolean switchedOnce = false;
 
 	List<Position> teleportPositions = new ArrayList<>();
 	int currentTeleportIndex = 0;
@@ -45,7 +81,8 @@ public class PhantomMuspah extends NPCCombat {
 
 	@Override
 	public void init() {
-		npc.hitListener = new HitListener().postDefend(this::postDefend).preDefend(this::preDefend);
+		npc.hitListener = new HitListener().postDefend(this::postDefend).preDefend(this::preDefend)
+				.preDamage(this::shieldPreDamage);
 		teleportPositions
 				.add(new Position(npc.getPosition().getRegion().baseX + 25, npc.getPosition().getRegion().baseY + 38, 0));
 		teleportPositions
@@ -60,13 +97,122 @@ public class PhantomMuspah extends NPCCombat {
 	}
 
 	public void resetVariables() {
+		// Always come back in the ranged form, whichever form it died in.
+		if (npc.getId() != RANGED)
+			npc.transform(RANGED);
 		formSwitchCounter = 0;
+		hitsSinceSwitch = 0;
+		switchedOnce = false;
 		specialsUsed = 0;
 		targetUsedRun = false;
 		currentTeleportIndex = 0;
 		teleporting = false;
 		timerStarted = false;
 		damagedPlayer = false;
+		finalStand = false;
+		shieldTransition = false;
+		shieldActive = false;
+		shieldPoints = 0;
+		attacksSinceSpikeWave = 0;
+		spikePositions.clear();
+	}
+
+	/** While the prayer shield is up Muspah is immune; Smite drains the shield by a quarter of the hit instead. */
+	private void shieldPreDamage(Hit hit) {
+		if (!shieldActive)
+			return;
+		if (hit.attacker != null && hit.attacker.isPlayer() && hit.damage > 0
+				&& hit.attacker.player.getPrayer().isActive(Prayer.SMITE)) {
+			drainShield(hit.damage / 4);
+		}
+		hit.block();
+		hit.damage = 0;
+		hit.staticDamage = -1;
+	}
+
+	private void drainShield(int amount) {
+		if (!shieldActive || amount <= 0)
+			return;
+		shieldPoints -= amount;
+		if (shieldPoints <= 0)
+			breakShield();
+	}
+
+	private void startFinalStand() {
+		finalStand = true;
+		shieldTransition = true;
+		if (npc.getId() != RANGED)
+			npc.transform(RANGED);
+		npc.getMovement().teleport(npc.getPosition().getRegion().baseX + 31, npc.getPosition().getRegion().baseY + 35, 0);
+		npc.animate(9930);
+		World.startEvent(e -> {
+			e.delay(4);
+			if (npc.isRemoved() || npc.getHp() < 1)
+				return;
+			npc.animate(9923);
+			for (Player p : npc.localPlayers()) {
+				if (!p.getPosition().inBounds(bossBounds) || shockwaveBlocked(p.getPosition()))
+					continue;
+				damagedPlayer = true;
+				p.hit(new Hit(npc).randDamage(SHOCKWAVE_MAX));
+			}
+			e.delay(1);
+			if (npc.isRemoved() || npc.getHp() < 1)
+				return;
+			shieldTransition = false;
+			shieldActive = true;
+			shieldPoints = SHIELD_POINTS;
+			if (target != null && target.isPlayer())
+				target.player.sendMessage("The Phantom Muspah raises a prayer shield. Drain it with Smite!");
+		});
+	}
+
+	/** A spike on any tile of the straight line between Muspah's centre and the player stops the shockwave. */
+	private boolean shockwaveBlocked(Position playerPos) {
+		Position centre = npc.getCentrePosition();
+		int dx = playerPos.getX() - centre.getX();
+		int dy = playerPos.getY() - centre.getY();
+		int steps = Math.max(Math.abs(dx), Math.abs(dy));
+		for (int i = 1; i < steps; i++) {
+			int x = centre.getX() + Math.round((float) dx * i / steps);
+			int y = centre.getY() + Math.round((float) dy * i / steps);
+			if (Tile.getObject(SPIKE_OBJECT, x, y, playerPos.getZ()) != null)
+				return true;
+		}
+		return false;
+	}
+
+	private void breakShield() {
+		shieldActive = false;
+		shieldPoints = 0;
+		attacksSinceSpikeWave = 0;
+		if (target != null && target.isPlayer())
+			target.player.sendMessage("The Phantom Muspah's shield shatters!");
+		// OSRS: back to the ranged form (still 5-tick), with a burst of spikes including one under the player.
+		List<Position> burst = new ArrayList<>();
+		if (target != null)
+			burst.add(target.getPosition().copy());
+		for (int i = 0; i < POST_SHIELD_SPIKES * 3 && burst.size() < POST_SHIELD_SPIKES; i++) {
+			Position pos = bossBounds.randomPosition();
+			if (Tile.get(pos) != null && Tile.get(pos).clipping == 0 && burst.stream().noneMatch(pos::equals))
+				burst.add(pos);
+		}
+		burst.forEach(this::spawnSpike);
+	}
+
+	/** Every 4 attacks after the shield breaks, new spikes grow out of the existing clusters. */
+	private void spikeWave() {
+		if (spikePositions.isEmpty())
+			return;
+		for (int i = 0; i < 3; i++) {
+			Position from = Random.get(spikePositions);
+			Position pos = new Position(from.getX() + Random.get(-1, 1), from.getY() + Random.get(-1, 1), from.getZ());
+			if (!pos.inBounds(bossBounds) || Tile.get(pos) == null || Tile.get(pos).clipping != 0)
+				continue;
+			if (Tile.getObject(SPIKE_OBJECT, pos.getX(), pos.getY(), pos.getZ()) != null)
+				continue;
+			spawnSpike(pos);
+		}
 	}
 
 	private void preDefend(Hit hit) {
@@ -152,8 +298,8 @@ public class PhantomMuspah extends NPCCombat {
 			Position currentPosition = startPosition.copy();
 			GameObject spike = null;
 
-			for (int i = 0; i < 20; i++) {
-				if (npc.getHp() < 1) {
+			for (int i = 0; i < HOMING_SPIKE_STEPS; i++) {
+				if (npc.getHp() < 1 || finalStand) {
 					break;
 				}
 				e.delay(2);
@@ -183,7 +329,7 @@ public class PhantomMuspah extends NPCCombat {
 					}
 				}
 
-				if (i == 19) {
+				if (i == HOMING_SPIKE_STEPS - 1) {
 					spike = GameObject.spawn(46695, currentPosition.getX(), currentPosition.getY(), currentPosition.getZ(), 10, 0)
 							.spawn();
 				}
@@ -209,18 +355,31 @@ public class PhantomMuspah extends NPCCombat {
 	}
 
 	private void postDefend(Hit hit) {
-		formSwitchCounter += hit.damage;
-		if (formSwitchCounter >= 300 && !teleporting) {
-			switchForm();
-			formSwitchCounter = 0;
+		if (finalStand)
+			return;
+		if (!teleporting && npc.getHp() > 0 && npc.getHp() <= npc.getMaxHp() * SHIELD_PHASE_HP_FRACTION) {
+			startFinalStand();
+			return;
+		}
+		if (!teleporting && hit.damage > 0) {
+			formSwitchCounter += hit.damage;
+			hitsSinceSwitch++;
+			double fraction = npc.getId() == MELEE ? MELEE_FORM_SWITCH_FRACTION : RANGED_FORM_SWITCH_FRACTION;
+			// After the first switch it also needs 4 separate hits before switching again.
+			if (formSwitchCounter >= npc.getMaxHp() * fraction && (!switchedOnce || hitsSinceSwitch >= HITS_BETWEEN_SWITCHES)) {
+				switchForm();
+				switchedOnce = true;
+				formSwitchCounter = 0;
+				hitsSinceSwitch = 0;
+			}
 		}
 
-
+		// OSRS: specials at 75% (637/850) and 50% (425/850).
 		float npcHPPerc = (float) npc.getHp() / npc.getMaxHp();
-		if (npcHPPerc <= 0.66 && specialsUsed == 0) {
+		if (npcHPPerc <= 0.75 && specialsUsed == 0) {
 			specialsUsed++;
 			teleportSpecial();
-		} else if (npcHPPerc <= 0.33 && specialsUsed == 1) {
+		} else if (npcHPPerc <= 0.50 && specialsUsed == 1) {
 			specialsUsed++;
 			homingSpecial();
 		}
@@ -234,14 +393,40 @@ public class PhantomMuspah extends NPCCombat {
 	}
 
 
+	/** Melee form attacks every 5 ticks, the other forms every 6; kept per fight, not in the shared info. */
+	@Override
+	protected void afterAttack() {
+		updateLastAttack(npc.getId() == MELEE || finalStand ? 5 : 6);
+	}
+
 	@Override
 	public boolean attack() {
+		if (!target.isPlayer())
+			return false;
 		if (!timerStarted) {
 			timerStarted = true;
 			target.player.phantomMuspahTimer = new ActivityTimer();
 		}
-		if (teleporting)
+		if (teleporting || shieldTransition)
 			return false;
+		if (shieldActive) {
+			// 5-tick cycle: ranged lands on tick 1, the magic charge lands on tick 4.
+			rangedAttack(target.player);
+			drainShield(SHIELD_DRAIN_PER_ATTACK);
+			Player victim = target.player;
+			World.startEvent(e -> {
+				e.delay(1);
+				if (!shieldActive || npc.getHp() < 1 || npc.isRemoved())
+					return;
+				chargedMagicAttack(victim);
+				drainShield(SHIELD_DRAIN_PER_ATTACK);
+			});
+			return true;
+		}
+		if (finalStand && ++attacksSinceSpikeWave >= ATTACKS_BETWEEN_SPIKE_WAVES) {
+			attacksSinceSpikeWave = 0;
+			spikeWave();
+		}
 		if (npc.getId() == MELEE && withinDistance(2)) {
 			meleeAttack();
 		} else if (npc.getId() == RANGED) {
@@ -255,7 +440,7 @@ public class PhantomMuspah extends NPCCombat {
 
 	protected Hit meleeAttack() {
 		npc.animate(9920);
-		Hit hit = new Hit(npc, AttackStyle.SLASH, null).randDamage(55);
+		Hit hit = new Hit(npc, AttackStyle.SLASH, null).randDamage(MELEE_MAX);
 		target.hit(hit);
 		hit.preDamage(h -> {
 
@@ -290,22 +475,33 @@ public class PhantomMuspah extends NPCCombat {
 	}
 
 	private void switchFormEvent() {
+		if (target != null)
+			spawnSpike(target.getPosition().copy());
+	}
+
+	/** Telegraphs, then raises a spike; a player caught on it is hit and Muspah heals 75% of that. */
+	private void spawnSpike(Position spikePos) {
 		World.startEvent(e -> {
 			if (target == null) {
 				return;
 			}
-			Position spikePos = target.getPosition().copy();
 			for (int i = 0; i < 5; i++) {
 				World.sendGraphics(2335, 0, 0, spikePos);
 				e.delay(1);
 			}
-			if (target != null && target.getPosition().distance(spikePos) <= 1) {
+			if (target != null && target.getPosition().distance(spikePos) < 1) {
 				damagedPlayer = true;
-				target.hit(new Hit(npc).randDamage(20, 30));
+				Hit spikeHit = new Hit(npc).randDamage(20, 30);
+				// OSRS: getting caught by the spike heals Muspah for ~75% of the damage dealt.
+				spikeHit.postDamage(t -> npc.incrementHp(spikeHit.damage * 3 / 4));
+				target.hit(spikeHit);
 			}
-			GameObject spike = GameObject.spawn(46693, spikePos.getX(), spikePos.getY(), spikePos.getZ(), 10, 0).spawn();
+			if (npc.isRemoved())
+				return;
+			GameObject spike = GameObject.spawn(SPIKE_RISING_OBJECT, spikePos.getX(), spikePos.getY(), spikePos.getZ(), 10, 0).spawn();
 			e.delay(1);
-			spike.setId(46695);
+			spike.setId(SPIKE_OBJECT);
+			spikePositions.add(spikePos);
 		});
 	}
 
@@ -319,17 +515,24 @@ public class PhantomMuspah extends NPCCombat {
 
 			npc.animate(9922);
 			int delay = RANGED_PROJECTILE.send(npc, target);
-			int damage = 43;
+			int damage = RANGED_MAX;
 			e.delay(World.getTicks(delay));
 			if (target == null || target.getHp() < 1 || target.getCombat().isDead())
 				return;
 			if (target.getPrayer().isActive(Prayer.PROTECT_FROM_MISSILES)) {
-				damage = 9;
+				damage = RANGED_PROTECTED_MAX;
 			} else {
 				damagedPlayer = true;
 			}
-			target.hit(new Hit(npc).randDamage(damage).ignorePrayer().clientDelay(delay));
+			target.hit(soulSplit(new Hit(npc).randDamage(damage).ignorePrayer().clientDelay(delay)));
 		});
+	}
+
+	/** Soul Split during the shield: Muspah heals half the damage it deals, rounded down. */
+	private Hit soulSplit(Hit hit) {
+		if (shieldActive)
+			hit.postDamage(t -> npc.incrementHp(hit.damage / 2));
+		return hit;
 	}
 
 	private void chargedMagicAttack(Player target) {
@@ -348,14 +551,11 @@ public class PhantomMuspah extends NPCCombat {
 			}
 
 			int delay = MAGIC_PROJECTILE.send(npc, target);
-			int damage = 47;
-			boolean isProtected = false;
+			// OSRS: Protect from Magic fully blocks the charged magic attack and its corruption.
 			if (target.getPrayer().isActive(Prayer.PROTECT_FROM_MAGIC)) {
-				damage = 9;
-				isProtected = true;
-			}
-			target.hit(new Hit(npc).randDamage(damage).ignorePrayer().clientDelay(delay));
-			if (!isProtected) {
+				target.hit(new Hit(npc).fixedDamage(0).ignorePrayer().clientDelay(delay));
+			} else {
+				target.hit(soulSplit(new Hit(npc).randDamage(MAGIC_MAX).ignorePrayer().clientDelay(delay)));
 				damagedPlayer = true;
 				target.sendMessage("The Phantom Muspah's magic attack has corrupted you!");
 				startCorruptionEvent(target);
@@ -363,15 +563,14 @@ public class PhantomMuspah extends NPCCombat {
 		});
 	}
 
+	/** OSRS corruption: drains 3, 6 then 9 prayer points, one every 6 seconds. */
 	private void startCorruptionEvent(Player player) {
 		World.startEvent(e -> {
-			for (int i = 0; i < 10; i++) {
-				if (!player.getPosition().inBounds(bossBounds))
+			for (int i = 1; i <= 3; i++) {
+				e.delay(10);
+				if (player.getHp() < 1 || player.getCombat().isDead() || !player.getPosition().inBounds(bossBounds))
 					break;
-				e.delay(6);
-				if (player == null || player.getHp() < 1 || player.getCombat().isDead())
-					break;
-				player.getPrayer().drain(Random.get(3, 7));
+				player.getPrayer().drain(3 * i);
 			}
 		});
 	}

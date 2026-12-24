@@ -44,7 +44,7 @@ final class FiveSealsOrnaments {
 		if (kit.getId() == piece.getId())
 			return;
 		String from = piece.getDef().name;
-		kit.remove();
+		kit.remove(1); // one kit, not the whole stack if the kits stack
 		piece.setId(or);
 		player.sendMessage(Color.DARK_GREEN.wrap("You apply the ornament kit to your " + from + "."));
 	}

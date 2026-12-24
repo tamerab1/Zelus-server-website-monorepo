@@ -7,6 +7,11 @@ import io.ruin.model.entity.npc.NPC;
 import io.ruin.model.entity.npc.NPCCombat;
 import io.ruin.model.entity.player.Player;
 import io.ruin.model.entity.shared.listeners.HitListener;
+import io.ruin.model.activities.perktree.Perks;
+import io.ruin.model.activities.perktree.perks.ThePetHunter;
+import io.ruin.model.content.codex.ZelusTask;
+import io.ruin.model.inter.handlers.EquipmentStats;
+import io.ruin.model.skills.slayer.master.BossMaster;
 import io.ruin.model.item.actions.impl.pet.Pet;
 import io.ruin.model.map.Position;
 import io.ruin.model.map.Tile;
@@ -24,6 +29,7 @@ import yama.combat.util.AttackStyle;
 import yama.combat.util.Direction;
 import yama.combat.util.Hazard;
 import yama.combat.util.Phase;
+import yama.combat.util.YamaMapHandler;
 
 import java.util.*;
 
@@ -38,6 +44,7 @@ public class Yama extends NPCCombat {
 	@Getter boolean inIntermission = false;
 
 	TickDelay shadowCrashDelay = new TickDelay();
+	TickDelay shadowWaveDelay = new TickDelay();
 	TickDelay voidFlareDelay = new TickDelay();
 	TickDelay hazardDelay = new TickDelay();
 	List<Hazard> hazards = new ArrayList<>();
@@ -52,6 +59,12 @@ public class Yama extends NPCCombat {
 	private boolean canAttack = true;
 
 	private boolean dead = false;
+
+	/** Ticks the arena has had nobody in it; the instance's own cleanup doesn't know about Yama's spawns. */
+	private int emptyTicks = 0;
+
+	/** OSRS: 8 ticks in phases 1-2, 7 in phase 3. Kept here because the json info is shared by every Yama. */
+	private static final int PHASE_THREE_ATTACK_TICKS = 7;
 
 	@Getter private final Map<Direction, Integer> occupiedVoidflarePositions = new EnumMap<>(Direction.class);
 
@@ -84,7 +97,33 @@ public class Yama extends NPCCombat {
 						hit.attacker.player.getHealthHud().open(true, npc.getId(), npc.getMaxHp());
 					hit.attacker.player.getHealthHud().updateValue(npc.getHp());
 				}
-			}).preDamage(this::preDamage);
+			}).preDamage(this::preDamage)
+			.preDefend(this::updateMagicDefenceStance);
+	}
+
+	/** OSRS: magic defence is -30 against a meleeing target and +60 against a maging one (phases 1-2). */
+	private void updateMagicDefenceStance(Hit hit) {
+		if (phase == Phase.THREE || target == null || hit.attackStyle == null || hit.attacker != target)
+			return;
+		if (hit.attackStyle.isMagic())
+			setBonus(EquipmentStats.MAGIC_DEFENCE, 60);
+		else if (hit.attackStyle.isMelee())
+			setBonus(EquipmentStats.MAGIC_DEFENCE, -30);
+	}
+
+	private void applyPhaseThreeBonuses() {
+		setBonus(EquipmentStats.STAB_DEFENCE, 135);
+		setBonus(EquipmentStats.SLASH_DEFENCE, 108);
+		setBonus(EquipmentStats.CRUSH_DEFENCE, 449);
+		setBonus(EquipmentStats.MAGIC_DEFENCE, 81);
+		// one ranged slot here: 300 sits between OSRS 333 light/heavy and 220 standard, so scale it the same way (449/297)
+		setBonus(EquipmentStats.RANGE_DEFENCE, 405);
+	}
+
+	@Override
+	protected void afterAttack() {
+		if (phase == Phase.THREE)
+			updateLastAttack(PHASE_THREE_ATTACK_TICKS);
 	}
 
 	public void endIntermission() {
@@ -95,17 +134,12 @@ public class Yama extends NPCCombat {
 			e.delay(1);
 			npc.getPosition().getRegion().players.forEach(p -> p.animate(-1));
 			e.delay(1);
-			if(npc.getPosition().getRegion().players.size() > 1) {
-				for (int i = 0; i < 2; i++) {
-					Player p = npc.getPosition().getRegion().players.get(i);
-					p.getHealthHud().open(true, npc.getId(), npc.getMaxHp());
-					p.getMovement().teleport(endIntermissionPosition().get(i));
-					p.animate(12152);
-				}
-			} else {
-				Player p = npc.getPosition().getRegion().players.getFirst();
+			List<Player> players = new ArrayList<>(npc.getPosition().getRegion().players);
+			List<Position> landings = endIntermissionPosition();
+			for (int i = 0; i < Math.min(players.size(), landings.size()); i++) {
+				Player p = players.get(i);
 				p.getHealthHud().open(true, npc.getId(), npc.getMaxHp());
-				p.getMovement().teleport(endIntermissionPosition().getFirst());
+				p.getMovement().teleport(landings.get(i));
 				p.animate(12152);
 			}
 			e.delay(1);
@@ -140,8 +174,9 @@ public class Yama extends NPCCombat {
 		if(target != null && hit.attacker != null && hit.attacker.isPlayer() && hit.attackStyle != null) {
 			attackedWithMelee = hit.attacker.player.getName().equalsIgnoreCase(target.getName()) && hit.attackStyle.isMelee();
 		}
-		int boss66Percent = (npc.getMaxHp() * 66) / 100;
-		int boss33Percent = (npc.getMaxHp() * 33) / 100;
+		// OSRS: 66.6% and 33.3% of max HP
+		int boss66Percent = (npc.getMaxHp() * 2) / 3;
+		int boss33Percent = npc.getMaxHp() / 3;
 		if (npc.getHp() - hit.damage < boss66Percent && phase == Phase.ONE) {
 			hit.damage = npc.getHp() - boss66Percent;
 			phase = Phase.TWO;
@@ -153,7 +188,7 @@ public class Yama extends NPCCombat {
 		else if (npc.getHp() - hit.damage < boss33Percent && phase == Phase.TWO) {
 			hit.damage = npc.getHp() - boss33Percent;
 			phase = Phase.THREE;
-			npc.getCombat().getInfo().attack_ticks = 7;
+			applyPhaseThreeBonuses();
 			new Intermission().start(npc);
 			npc.getPosition().getRegion().players.forEach(p -> p.getCombat().reset());
 			inIntermission = true;
@@ -167,14 +202,15 @@ public class Yama extends NPCCombat {
 			for(int i = 0; i < 2; i++) {
 				GameObject glyph = glyphs.get(i).getGameObject();
 				glyph.setId(56336);
-				attackStyle = AttackStyle.MAGIC;
+				// OSRS: red fire glyphs open with a ranged attack, purple shadow glyphs with magic
+				attackStyle = AttackStyle.RANGED;
 				specialCycle = 0;
 			}
 		} else {
 			for(int i = 0; i < 2; i++) {
 				GameObject glyph = glyphs.get(i).getGameObject();
 				glyph.setId(56335);
-				attackStyle = AttackStyle.RANGED;
+				attackStyle = AttackStyle.MAGIC;
 				specialCycle = 1;
 				order = 1;
 			}
@@ -199,7 +235,7 @@ public class Yama extends NPCCombat {
 
 	@Override
 	public boolean attack() {
-		if(!canAttack || inIntermission) {
+		if(dead || !canAttack || inIntermission) {
 			return false;
 		}
 		if(attacksUntilSpecial == 0) {
@@ -226,7 +262,8 @@ public class Yama extends NPCCombat {
 
 			} else if(phase == Phase.TWO) {
 				if(specialCycle == 0) {
-					new MeteorStrike().send(npc, target.player);
+					if (target.player != null)
+						new MeteorStrike().send(npc, target.player);
 					specialCycle = 1;
 				} else if(specialCycle == 1) {
 					new ShadowStomp().send(npc);
@@ -248,7 +285,7 @@ public class Yama extends NPCCombat {
 				new VoidFlares().spawnOneVoidflare(npc);
 				return true;
 			} else {
-				if (shadowCrashDelay.remaining() < 1) {
+				if (shadowCrashDelay.remaining() < 1 && target.player != null) {
 					new ShadowCrash().send(npc, target.player);
 					shadowCrashDelay.delay(60);
 				}
@@ -291,15 +328,28 @@ public class Yama extends NPCCombat {
 
 	@Override
 	public void process() {
+		if (dead)
+			return;
+		if (npc.getPosition().getRegion().players.isEmpty()) {
+			// everyone left (logout, death, teleport): the instance only removes npcs it tracks, so clean up here
+			if (++emptyTicks >= 5 && !dead) {
+				dead = true;
+				npc.remove();
+			}
+			return;
+		}
+		emptyTicks = 0;
 		if(phase == Phase.THREE) {
+			if (inIntermission)
+				return;
 			if(voidFlareDelay.remaining() < 1) {
 				new VoidFlares().spawnOneVoidflare(npc);
 				new VoidFlares().spawnOneVoidflare(npc);
 				voidFlareDelay.delay(Random.get(22, 30));
 			}
-			if(shadowCrashDelay.remaining() < 1 && withinDistance(2)) {
+			if(shadowWaveDelay.remaining() < 1 && withinDistance(2)) {
 				new ShadowWaves().sendHazard(npc, phase);
-				shadowCrashDelay.delay(Random.get(15));
+				shadowWaveDelay.delay(Random.get(15, 25));
 			}
 			return;
 		}
@@ -336,13 +386,49 @@ public class Yama extends NPCCombat {
 				if (p.getHealthHud().isOpened())
 					p.getHealthHud().close();
 				handleNewDrop(p, npc.getId(), npc.getPosition());
+				rollPet(p);
+				// the generic death path we replace also credits boss slayer tasks and daily codex tasks
+				BossMaster.handleBossSlayerKill(p, npc);
+				ZelusTask.onNpcKill(p, npc.getId());
 				if(Random.get(100_000) == 0)
 					Pet.YAMI_SHINY.unlock(p, npc.getId());
 			});
-			new NPC(123).spawn(new Position(npc.getPosition().getRegion().baseX + 28,
+			NPC throne = new NPC(123).spawn(new Position(npc.getPosition().getRegion().baseX + 28,
 				npc.getPosition().getRegion().baseY + 41, 0));
+			// track the new throne so the instance removes it when it is destroyed
+			npc.getPosition().getRegion().players.stream()
+				.filter(p -> p.currentMapHandler instanceof YamaMapHandler)
+				.findFirst()
+				.ifPresent(p -> p.currentMapHandler.getNpcs().add(throne));
 			npc.remove();
 		});
+	}
+
+	/**
+	 * This class replaces NPCCombat.startDeath, which is where the json "pet" (Yami) is normally rolled, so roll it here
+	 * per player with the same modifiers.
+	 */
+	private void rollPet(Player p) {
+		float petDropAverage = Pet.YAMI.dropAverage;
+		petDropAverage *= 1 - (p.calculateDropRate() / 100f);
+		if (p.dropRateBoostTimer.remaining() > 0)
+			petDropAverage *= 0.95f;
+		var perks = p.getPlayerPerkHandler();
+		if (perks.getActivePerks(p).contains(Perks.THE_PET_HUNTER)) {
+			var hunter = (ThePetHunter) perks.getActivePerks(p).get(perks.getActivePerkIndex(p, Perks.THE_PET_HUNTER)).getPerk(p);
+			if (hunter != null)
+				petDropAverage *= (float) hunter.getPetChanceBoost();
+		}
+		petDropAverage *= io.ruin.model.content.fortune.StatueOfFortune.petChanceMultiplier();
+		if (p.petDropBonus.isDelayed())
+			petDropAverage *= 0.8f;
+		petDropAverage *= getPetDonatorBoost(p);
+		for (int i = 0; i < p.petRolls; i++) {
+			if (Random.get((int) petDropAverage) == 0) {
+				Pet.YAMI.unlock(p, npc.getId());
+				return;
+			}
+		}
 	}
 
 	private List<Position> glyphPositions() {

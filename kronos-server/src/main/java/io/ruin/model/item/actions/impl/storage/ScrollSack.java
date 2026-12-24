@@ -86,7 +86,7 @@ public class ScrollSack extends ItemContainer {
 		ItemAction.registerInventory(CLOSED_BAG, 1, (player, ignored) -> {
 			// Fill the sack with items
 			for (var scroll : player.getInventory().getItems()) {
-				if (getAcceptableItemIds().contains(scroll.getId())) {
+				if (scroll != null && getAcceptableItemIds().contains(scroll.getId())) {
 					player.getScrollSack().deposit(scroll, scroll.getAmount());
 				}
 			}
@@ -121,7 +121,9 @@ public class ScrollSack extends ItemContainer {
 
 	private static void removeFromBag(Player player, ItemContainer container, Item item, int amount) {
 		int availableInventorySpaces = player.getInventory().getFreeSlots();
-		if (!item.copyOfAttributes().isEmpty()) {
+		// only ever a stored item: in familiar-storage mode `item` is the INVENTORY item, and clearing it stripped the
+		// phantom flag off free spawned / rental gear (it became real, tradeable gear) and the charges off charged items
+		if (item.getContainer() == container && !item.copyOfAttributes().isEmpty()) {
 			item.clearAttributes();
 		}
 
@@ -152,18 +154,15 @@ public class ScrollSack extends ItemContainer {
 					int capacityLeft = Integer.MAX_VALUE - amountInBackpack;
 					int toTransfer = Math.min(maxWithdrawal, capacityLeft);
 
-					container.remove(item.getId(), toTransfer);
-					backpack.add(item.getId(), toTransfer);
+					transfer(container, backpack, item.getId(), toTransfer);
 				}
 				else {
-					container.remove(item.getId(), maxWithdrawal);
-					backpack.add(item.getId(), maxWithdrawal);
+					transfer(container, backpack, item.getId(), maxWithdrawal);
 				}
 			}
 			// else we're trying to add a new item to our inventory
 			else if (backpack.getFreeSlots() > 0) {
-				container.remove(item.getId(), maxWithdrawal);
-				backpack.add(item.getId(), maxWithdrawal);
+				transfer(container, backpack, item.getId(), maxWithdrawal);
 			}
 			// If no inventory space, notify the player and do not withdraw
 			else if (backpack.getFreeSlots() == 0) {
@@ -174,14 +173,22 @@ public class ScrollSack extends ItemContainer {
 		else {
 			// For non-stackable and non-noted items, withdraw a specific amount based on free slots
 			int withdrawnAmount = Math.min(maxWithdrawal, player.getInventory().getFreeSlots());
-			player.getInventory().add(item.getId(), withdrawnAmount);
-			container.remove(item.getId(), withdrawnAmount);
+			transfer(container, backpack, item.getId(), withdrawnAmount);
 
 			// Check if there are remaining items that couldn't be withdrawn
 			if (withdrawnAmount < maxWithdrawal) {
 				player.sendMessage("Not enough space in your inventory to withdraw all " + item.getDef().name + ".");
 			}
 		}
+	}
+
+	/** Takes the items out first and hands over only what was really removed (was: add, then an unchecked remove). */
+	private static void transfer(ItemContainer from, ItemContainer to, int id, int amount) {
+		if (amount <= 0)
+			return;
+		int removed = from.remove(id, amount);
+		if (removed > 0)
+			to.add(id, removed);
 	}
 
 	private static boolean isStackableOrNoted(Item item) {

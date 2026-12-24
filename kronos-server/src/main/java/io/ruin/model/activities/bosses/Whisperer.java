@@ -2,6 +2,8 @@ package io.ruin.model.activities.bosses;
 
 import io.ruin.api.utils.Random;
 import io.ruin.model.World;
+import io.ruin.model.activities.ActivityTimer;
+import io.ruin.model.combat.AttackStyle;
 import io.ruin.model.combat.Hit;
 import io.ruin.model.entity.npc.NPC;
 import io.ruin.model.entity.npc.NPCCombat;
@@ -9,18 +11,53 @@ import io.ruin.model.entity.player.Player;
 import io.ruin.model.map.Direction;
 import io.ruin.model.map.Position;
 import io.ruin.model.map.Projectile;
-import io.ruin.model.skills.prayer.Prayer;
+import io.ruin.model.stat.StatType;
+import io.ruin.utility.Misc;
 
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The Whisperer (post-quest), OSRS numbers on Karn's HP pool.
+ * <p>
+ * Every regular attack (10 ticks) is a volley of three projectiles, ranged (max 40) or magic (max 36), each fully
+ * blocked by the matching protection prayer: all one style at the start, M-M-R / R-R-M after one special, M-R-M / R-M-R
+ * after three. Four shadow tentacles follow each volley, surfacing four tiles from the player and converging on the
+ * tile they were on (20 damage, at most one hit), in an X - or a + once two specials have happened. An adjacent player
+ * is hit twice by melee (max 42, the second mirrors the first, prayer ignored). At 0 HP she heals 140/900 of her max HP,
+ * restores her drained stats and enrages: one projectile every 2 ticks, R-R-M-M..., one tentacle per attack.
+ * <p>
+ * Not implemented (they need the sanity bar, the Shadow Realm layer and their interfaces): Corrupted Seeds, Screech,
+ * Soul Siphon and the post-special binding. Their HP thresholds (80/55/30%) still advance the volley pattern.
+ */
 public class Whisperer extends NPCCombat {
 
 	private final Projectile rangedProjectile = new Projectile(2444, 80, 33, 0, 100, 8, 255, 0).regionBased();
 	private final Projectile magicProjectile = new Projectile(2445, 80, 33, 0, 100, 8, 255, 0).regionBased();
 
+	private static final int ATTACK_ANIM = 10235, TENTACLE_ID = 12208;
+	private static final int RANGED_MAX = 40, MAGIC_MAX = 36, MELEE_MAX = 42, TENTACLE_DAMAGE = 20;
+	private static final int ATTACK_SPEED = 10, ENRAGE_SPEED = 2;
+	private static final double ENRAGE_HEAL = 140 / 900.0;
+	private static final double[] SPECIAL_THRESHOLDS = { 0.80, 0.55, 0.30 };
+
+	public boolean damagedPlayer = false;
+	public boolean timerStarted = false;
+
+	private boolean enraged = false;
+	private int specialsPassed = 0;
+	private int enrageAttacks = 0;
+	private int nextAttackDelay = ATTACK_SPEED;
+	/** bumped on every reset so a pending event from the previous fight never fires into the next one */
+	private int fightId = 0;
+
 	@Override
-	public void init() {}
+	public void init() {
+	}
+
+	@Override
+	public void process() {
+	}
 
 	@Override
 	public void follow() {
@@ -37,392 +74,201 @@ public class Whisperer extends NPCCombat {
 		return 40;
 	}
 
-	boolean canAttack = true;
-	int attackDelay = 0;
-	int attacks = 0;
+	public void resetVariables() {
+		fightId++;
+		damagedPlayer = false;
+		timerStarted = false;
+		enraged = false;
+		specialsPassed = 0;
+		enrageAttacks = 0;
+	}
+
+	private double hpRatio() {
+		return npc.getMaxHp() <= 0 ? 0 : (double) npc.getHp() / npc.getMaxHp();
+	}
 
 	@Override
 	public boolean attack() {
-		int attackStyle = Random.get(1);
-		if (attackStyle == 0) {
-			sendRangeAttack((Player) target);
-		} else {
-			sendMagicAttack((Player) target);
+		if (target == null || target.player == null)
+			return false;
+		Player player = target.player;
+		if (!timerStarted) {
+			timerStarted = true;
+			player.whispererTimer = new ActivityTimer();
 		}
-		if (getHpPercentage() > 25) {
-			if (attacks++ == 3) {
-				if (Random.get(1) == 0) {
-					fourDiagonalTentacleAttack((Player) target);
-				} else {
-					fourPlusTentancleAttack((Player) target);
-				}
-			}
-		} else {
-			World.startEvent(e -> {
-				e.delay(1);
-				spawnSoloTentacle((Player) target);
-			});
+		while (specialsPassed < SPECIAL_THRESHOLDS.length && hpRatio() <= SPECIAL_THRESHOLDS[specialsPassed])
+			specialsPassed++;
+
+		if (enraged) {
+			// R, R, M, M, ...
+			boolean ranged = (enrageAttacks++ / 2) % 2 == 0;
+			npc.animate(ATTACK_ANIM);
+			sendProjectile(player, ranged, 0);
+			soloTentacle(player);
+			nextAttackDelay = ENRAGE_SPEED;
+			return true;
 		}
+		if (adjacent(player)) {
+			meleeAttack(player);
+		} else {
+			boolean[] styles = volleyStyles();
+			npc.animate(ATTACK_ANIM);
+			for (int i = 0; i < 3; i++)
+				sendProjectile(player, styles[i], i);
+			tentacles(player, specialsPassed >= 2 && Random.get(1) == 0);
+		}
+		nextAttackDelay = ATTACK_SPEED;
 		return true;
 	}
 
-	public void resetVariables() {
-		canAttack = true;
-		attackDelay = 0;
-		attacks = 0;
-		mageStyle = true;
-		damagedPlayer = false;
+	@Override
+	protected void afterAttack() {
+		updateLastAttack(nextAttackDelay); // enrage attacks every 2 ticks
 	}
 
-	public boolean damagedPlayer = false;
-
-	boolean mageStyle = true;
-
-	private void enrageAttackEvent(Player target) {
-		if (!canAttack)
-			return;
-
-		// Set canAttack to false before initiating the enrage attack event
-		canAttack = false;
-		npc.animate(10235);
-
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getPosition().getRegion().id != target.getPosition().getRegion().id);
-
-			// Perform attack based on current style
-			if (mageStyle) {
-				sendMagicAttack(target);
-			} else {
-				sendRangeAttack(target);
-			}
-
-			// Delay between actions
-			e.delay(1);
-
-			// Spawn a solo tentacle attack after the main attack
-
-
-			// Switch between magic and range after every two attacks
-			if (++attacks == 2) {
-				attacks = 0;
-				mageStyle = !mageStyle;
-			}
-
-			// Allow the NPC to attack again after this event
-			canAttack = true;
-		});
+	/** @return true for ranged, false for magic, per projectile */
+	private boolean[] volleyStyles() {
+		boolean first = Random.get(1) == 0;
+		if (specialsPassed == 0)
+			return new boolean[] { first, first, first };
+		if (specialsPassed < 3)
+			return new boolean[] { first, first, !first };
+		return new boolean[] { first, !first, first };
 	}
 
-	private void spawnSoloTentacle(Player target) {
-		if (target == null)
-			return;
-		Position tentaclePosition = getTentaclePosition(target);
-		if (tentaclePosition == null) {
-			return;
-		}
+	private boolean adjacent(Player player) {
+		Position closest = Misc.getClosestPosition(npc, player);
+		return player.getHeight() == npc.getHeight()
+			&& Math.max(Math.abs(closest.getX() - player.getAbsX()), Math.abs(closest.getY() - player.getAbsY())) == 1;
+	}
 
-		Position targetPosition = target.getPosition().copy();
-		NPC tentacle = new NPC(12208).spawn(
-			tentaclePosition.getX(),
-			tentaclePosition.getY(),
-			tentaclePosition.getZ(),
-			getTentacleFaceDirection(tentaclePosition, target),
-			0
-		);
-
-		World.startEvent(event -> {
-			tentacle.animate(10263);
-			event.delay(2);
-			tentacle.animate(10266);
-			event.delay(1);
-			tentacle.remove();
-
-			Position startPosition = tentaclePosition.copy();
-			int loops = 0;
-
-			while (startPosition.distance(targetPosition) > 0) {
-				int xStep = Integer.compare(targetPosition.getX(), startPosition.getX());
-				int yStep = Integer.compare(targetPosition.getY(), startPosition.getY());
-
-				startPosition.translate(xStep, yStep);
-
-				World.sendGraphics(2449, 0, loops * 3, startPosition);
-				loops++;
-
-				if (target.getPosition().distance(startPosition) < 1 && npc.getHp() > 0) {
-					target.hit(new Hit().randDamage(22, 40));
+	private void sendProjectile(Player player, boolean ranged, int index) {
+		int id = fightId;
+		npc.addEvent(e -> {
+			if (index > 0)
+				e.delay(index);
+			int delay = (ranged ? rangedProjectile : magicProjectile).send(npc, player);
+			e.delay(World.getTicks(delay) + 1);
+			if (id != fightId || npc.getHp() < 1 || isDead() || player.getCombat().isDead())
+				return;
+			Hit hit = new Hit(npc, ranged ? AttackStyle.RANGED : AttackStyle.MAGIC).randDamage(ranged ? RANGED_MAX : MAGIC_MAX);
+			hit.postDamage(t -> {
+				if (hit.damage > 0)
 					damagedPlayer = true;
-				}
-				event.delay(1);
-			}
+			});
+			player.hit(hit);
 		});
 	}
 
-
-	private Position getTentaclePosition(Player target) {
-		if (target == null)
-			return npc.getPosition();
-		Position targetPosition = target.getPosition().copy();
-		List<Position> positions = new ArrayList<>();
-		Position tentacleOne = new Position(targetPosition.getX() - 4, targetPosition.getY() - 4, targetPosition.getZ());
-		Position tentacleTwo = new Position(targetPosition.getX() + 4, targetPosition.getY() + 4, targetPosition.getZ());
-		Position tentacleThree = new Position(targetPosition.getX() - 4, targetPosition.getY() + 4, targetPosition.getZ());
-		Position tentacleFour = new Position(targetPosition.getX() + 4, targetPosition.getY() - 4, targetPosition.getZ());
-		Position tentacleFive = new Position(targetPosition.getX() - 4, targetPosition.getY(), targetPosition.getZ());
-		Position tentacleSix = new Position(targetPosition.getX() + 4, targetPosition.getY(), targetPosition.getZ());
-		Position tentacleSeven = new Position(targetPosition.getX(), targetPosition.getY() + 4, targetPosition.getZ());
-		Position tentacleEight = new Position(targetPosition.getX(), targetPosition.getY() - 4, targetPosition.getZ());
-
-		if (tentacleOne.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleOne);
-		if (tentacleTwo.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleTwo);
-		if (tentacleThree.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleThree);
-		if (tentacleFour.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleFour);
-		if (tentacleFive.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleFive);
-		if (tentacleSix.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleSix);
-		if (tentacleSeven.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleSeven);
-		if (tentacleEight.distance(npc.getPosition()) >= 2)
-			positions.add(tentacleEight);
-		if (positions.isEmpty())
-			return null;
-		return Random.get(positions);
+	private void meleeAttack(Player player) {
+		int id = fightId;
+		npc.animate(ATTACK_ANIM);
+		int damage = Random.get(MELEE_MAX);
+		player.hit(new Hit(npc, AttackStyle.SLASH).fixedDamage(damage).ignorePrayer().ignoreDefence());
+		if (damage > 0)
+			damagedPlayer = true;
+		npc.addEvent(e -> {
+			e.delay(1);
+			if (id != fightId || npc.getHp() < 1 || player.getCombat().isDead())
+				return;
+			player.hit(new Hit(npc, AttackStyle.SLASH).fixedDamage(damage).ignorePrayer().ignoreDefence());
+		});
 	}
 
-	private Direction getTentacleFaceDirection(Position pos, Player target) {
-		Position targetPos = target.getPosition();
-		int dx = pos.getX() - targetPos.getX();
-		int dy = pos.getY() - targetPos.getY();
+	/* ------------------------------------------------------------------ tentacles */
 
-		if (dx == 0) {
-			if (dy < 0) return Direction.NORTH;
-			if (dy > 0) return Direction.SOUTH;
-		} else if (dy == 0) {
-			if (dx < 0) return Direction.EAST;
-			if (dx > 0) return Direction.WEST;
-		} else if (dx < 0 && dy < 0) {
-			return Direction.NORTH_EAST;
-		} else if (dx > 0 && dy < 0) {
-			return Direction.NORTH_WEST;
-		} else if (dx < 0 && dy > 0) {
-			return Direction.SOUTH_EAST;
-		} else if (dx > 0 && dy > 0) {
-			return Direction.SOUTH_WEST;
+	/** tentacles never surface on the arena's edge tiles (the map handler's blocked ring) or under her */
+	private boolean validTentacleTile(Position p) {
+		Position spawn = npc.spawnPosition;
+		int dx = p.getX() - spawn.getX(), dy = p.getY() - spawn.getY();
+		if (dx < -7 || dx > 6 || dy < -6 || dy > 15)
+			return false;
+		int size = npc.getSize();
+		return !(p.getX() >= npc.getAbsX() && p.getX() < npc.getAbsX() + size && p.getY() >= npc.getAbsY() && p.getY() < npc.getAbsY() + size);
+	}
+
+	private void tentacles(Player player, boolean plus) {
+		int[][] dirs = plus ? new int[][] { { -1, 0 }, { 1, 0 }, { 0, 1 }, { 0, -1 } } : new int[][] { { -1, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 } };
+		spawnTentacles(player, dirs);
+	}
+
+	private void soloTentacle(Player player) {
+		int[][] all = { { -1, 0 }, { 1, 0 }, { 0, 1 }, { 0, -1 }, { -1, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 } };
+		List<int[]> options = new ArrayList<>();
+		Position c = player.getPosition();
+		for (int[] d : all)
+			if (validTentacleTile(c.translated(d[0] * 4, d[1] * 4)))
+				options.add(d);
+		if (!options.isEmpty())
+			spawnTentacles(player, new int[][] { Random.get(options) });
+	}
+
+	private void spawnTentacles(Player player, int[][] dirs) {
+		int id = fightId;
+		Position centre = player.getPosition().copy();
+		List<NPC> spawned = new ArrayList<>();
+		List<Position> path = new ArrayList<>();
+		path.add(centre);
+		for (int[] d : dirs) {
+			Position origin = centre.translated(d[0] * 4, d[1] * 4);
+			if (!validTentacleTile(origin))
+				continue;
+			NPC tentacle = new NPC(TENTACLE_ID).spawn(origin.getX(), origin.getY(), origin.getZ(), faceToward(-d[0], -d[1]), 0);
+			tentacle.animate(10263);
+			spawned.add(tentacle);
+			for (int i = 0; i < 4; i++)
+				path.add(origin.translated(-d[0] * i, -d[1] * i));
 		}
-		return Direction.NORTH;
-	}
-
-	private void attackEvent(Player target, int delay) {
-		if (!canAttack)
+		if (spawned.isEmpty())
 			return;
-
-		// Immediately set canAttack to false to prevent multiple attack events
-
-		World.startEvent(event -> {
-			event.setCancelCondition(() -> npc.getHp() < 1 || target.getHp() < 1 || target.getPosition().regionId() != npc.getPosition().regionId());
-
-			// Delay before starting the attack sequence
-			event.delay(delay);
-
-			for (int i = 0; i < 3; i++) {
-				// Check again in case canAttack has been canceled mid-event
-				if (!canAttack) return;
-
-				// Randomly decide between ranged and magic attack
-
-
-				if (i == 2) { // After third attack, reset canAttack and adjust delay
-					canAttack = true;
-
-					// Adjust attackDelay based on NPC's HP percentage
-					if (getHpPercentage() < 20) {
-						attackDelay = 1;
-					} else if (getHpPercentage() < 40) {
-						attackDelay = 2;
-					} else if (getHpPercentage() < 60) {
-						attackDelay = 3;
-					} else if (getHpPercentage() < 80) {
-						attackDelay = 4;
-					} else {
-						attackDelay = 5;
-					}
-
-					// Random tentacle attack
-					if (Random.get(1) == 0) {
-						fourDiagonalTentacleAttack(target);
-					} else {
-						fourPlusTentancleAttack(target);
-					}
+		// a world event so the tentacles are always removed, even if she despawns mid-attack
+		World.startEvent(e -> {
+			e.delay(2);
+			spawned.forEach(t -> t.animate(10266));
+			for (Position p : path)
+				World.sendGraphics(2449, 0, 0, p);
+			World.sendGraphics(2450, 0, 9, centre);
+			e.delay(1);
+			spawned.forEach(NPC::remove);
+			if (id != fightId || npc.getHp() < 1 || npc.isRemoved() || player.getCombat().isDead())
+				return;
+			// only one tentacle can hit at a time
+			for (Position p : path) {
+				if (player.getPosition().equals(p)) {
+					player.hit(new Hit(npc).fixedDamage(TENTACLE_DAMAGE).ignorePrayer().ignoreDefence());
+					damagedPlayer = true;
+					break;
 				}
-
-				// Delay between attacks within the same event
-				event.delay(4);
 			}
 		});
 	}
+
+	private static Direction faceToward(int dx, int dy) {
+		if (dx == 0)
+			return dy > 0 ? Direction.NORTH : Direction.SOUTH;
+		if (dy == 0)
+			return dx > 0 ? Direction.EAST : Direction.WEST;
+		if (dx > 0)
+			return dy > 0 ? Direction.NORTH_EAST : Direction.SOUTH_EAST;
+		return dy > 0 ? Direction.NORTH_WEST : Direction.SOUTH_WEST;
+	}
+
+	/* ------------------------------------------------------------------ enrage */
 
 	@Override
-	public void process() {
-
-	}
-
-	private int getHpPercentage() {
-		return (npc.getHp() * 100) / npc.getMaxHp();
-	}
-
-	private void sendRangeAttack(Player target) {
-		npc.animate(10235);
-		World.startEvent(e -> {
-			int delay = rangedProjectile.send(npc, target);
-			int maxHit = 66;
-			int minHit = 30;
-			e.delay(World.getTicks(delay) + 1);
-			if (target.getPrayer().isActive(Prayer.PROTECT_FROM_MISSILES)) {
-				maxHit = 9;
-				minHit = 2;
-			} else damagedPlayer = true;
-			if (npc.getHp() > 0) {
-				target.hit(new Hit().randDamage(minHit, maxHit));
-			}
-		});
-	}
-
-	private void sendMagicAttack(Player target) {
-		npc.animate(10235);
-		World.startEvent(e -> {
-			int delay = magicProjectile.send(npc, target);
-			int maxHit = 66;
-			int minHit = 30;
-			e.delay(World.getTicks(delay) + 1);
-			if (target.getPrayer().isActive(Prayer.PROTECT_FROM_MAGIC)) {
-				maxHit = 9;
-				minHit = 2;
-			} else damagedPlayer = true;
-			if (npc.getHp() > 0) {
-				target.hit(new Hit().randDamage(minHit, maxHit));
-			}
-		});
-	}
-
-	private void fourDiagonalTentacleAttack(Player target) {
-		Position targetPosition = target.getPosition().copy();
-		Position tentacleOne = new Position(targetPosition.getX() - 5, targetPosition.getY() - 5, targetPosition.getZ());
-		Position tentacleTwo = new Position(targetPosition.getX() + 5, targetPosition.getY() + 5, targetPosition.getZ());
-		Position tentacleThree = new Position(targetPosition.getX() - 5, targetPosition.getY() + 5, targetPosition.getZ());
-		Position tentacleFour = new Position(targetPosition.getX() + 5, targetPosition.getY() - 5, targetPosition.getZ());
-		NPC tentacleOneNPC = new NPC(12208).spawn(tentacleOne.getX(), tentacleOne.getY(), tentacleOne.getZ(), Direction.NORTH_EAST, 0);
-		NPC tentacleTwoNPC = new NPC(12208).spawn(tentacleTwo.getX(), tentacleTwo.getY(), tentacleTwo.getZ(), Direction.NORTH_WEST, 0);
-		NPC tentacleThreeNPC = new NPC(12208).spawn(tentacleThree.getX(), tentacleThree.getY(), tentacleThree.getZ(), Direction.SOUTH_EAST, 0);
-		NPC tentacleFourNPC = new NPC(12208).spawn(tentacleFour.getX(), tentacleFour.getY(), tentacleFour.getZ(), Direction.SOUTH_WEST, 0);
-		List<NPC> tentacles = new ArrayList<>();
-		tentacles.add(tentacleOneNPC);
-		tentacles.add(tentacleTwoNPC);
-		tentacles.add(tentacleThreeNPC);
-		tentacles.add(tentacleFourNPC);
-		tentacles.add(tentacleFourNPC);
-		tentacles.forEach(tentacle -> {
-			World.startEvent(e -> {
-				tentacle.animate(10263);
-				e.delay(2);
-				tentacle.animate(10266);
-				e.delay(1);
-			});
-		});
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || target.getHp() < 1 || target.getPosition().regionId() != npc.getPosition().regionId());
-			e.delay(2);
-			tentacles.forEach(NPC::remove);
-			List<Position> impactPositions = new ArrayList<>();
-			World.sendGraphics(2450, 0, 9, targetPosition);
-			impactPositions.add(targetPosition);
-			for (int i = 0; i < 5; i++) {
-				Position positionOne = new Position(tentacleOne.getX() + i, tentacleOne.getY() + i, tentacleOne.getZ());
-				Position positionTwo = new Position(tentacleTwo.getX() - i, tentacleTwo.getY() - i, tentacleTwo.getZ());
-				Position positionThree = new Position(tentacleThree.getX() + i, tentacleThree.getY() - i, tentacleThree.getZ());
-				Position positionFour = new Position(tentacleFour.getX() - i, tentacleFour.getY() + i, tentacleFour.getZ());
-				World.sendGraphics(2449, 0, i * 3, positionOne);
-				World.sendGraphics(2449, 0, i * 3, positionTwo);
-				World.sendGraphics(2449, 0, i * 3, positionThree);
-				World.sendGraphics(2449, 0, i * 3, positionFour);
-				if (!impactPositions.contains(positionOne))
-					impactPositions.add(positionOne);
-				if (!impactPositions.contains(positionTwo))
-					impactPositions.add(positionTwo);
-				if (!impactPositions.contains(positionThree))
-					impactPositions.add(positionThree);
-				if (!impactPositions.contains(positionFour))
-					impactPositions.add(positionFour);
-
-
-			}
-			for (Position position : impactPositions) {
-				if (target.getPosition().distance(position) < 1 && npc.getHp() > 0) {
-					target.hit(new Hit().randDamage(22, 40));
-					damagedPlayer = true;
-				}
-			}
-		});
-	}
-
-	private void fourPlusTentancleAttack(Player target) {
-		Position targetPosition = target.getPosition().copy();
-		Position tentacleOne = new Position(targetPosition.getX() - 6, targetPosition.getY(), targetPosition.getZ());
-		Position tentacleTwo = new Position(targetPosition.getX() + 6, targetPosition.getY(), targetPosition.getZ());
-		Position tentacleThree = new Position(targetPosition.getX(), targetPosition.getY() + 6, targetPosition.getZ());
-		Position tentacleFour = new Position(targetPosition.getX(), targetPosition.getY() - 6, targetPosition.getZ());
-		NPC tentacleOneNPC = new NPC(12208).spawn(tentacleOne.getX(), tentacleOne.getY(), tentacleOne.getZ(), Direction.NORTH, 0);
-		NPC tentacleTwoNPC = new NPC(12208).spawn(tentacleTwo.getX(), tentacleTwo.getY(), tentacleTwo.getZ(), Direction.SOUTH, 0);
-		NPC tentacleThreeNPC = new NPC(12208).spawn(tentacleThree.getX(), tentacleThree.getY(), tentacleThree.getZ(), Direction.EAST, 0);
-		NPC tentacleFourNPC = new NPC(12208).spawn(tentacleFour.getX(), tentacleFour.getY(), tentacleFour.getZ(), Direction.WEST, 0);
-		List<NPC> tentacles = new ArrayList<>();
-		tentacles.add(tentacleOneNPC);
-		tentacles.add(tentacleTwoNPC);
-		tentacles.add(tentacleThreeNPC);
-		tentacles.add(tentacleFourNPC);
-		tentacles.forEach(tentacle -> {
-			World.startEvent(e -> {
-				tentacle.animate(10263);
-				e.delay(2);
-				tentacle.animate(10266);
-				e.delay(1);
-			});
-		});
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || target.getHp() < 1 || target.getPosition().regionId() != npc.getPosition().regionId());
-			e.delay(2);
-			tentacles.forEach(NPC::remove);
-			List<Position> impactPositions = new ArrayList<>();
-			World.sendGraphics(2450, 0, 9, targetPosition);
-			impactPositions.add(targetPosition);
-			for (int i = 0; i < 6; i++) {
-				Position positionOne = new Position(tentacleOne.getX() + i, tentacleOne.getY(), tentacleOne.getZ());
-				Position positionTwo = new Position(tentacleTwo.getX() - i, tentacleTwo.getY(), tentacleTwo.getZ());
-				Position positionThree = new Position(tentacleThree.getX(), tentacleThree.getY() - i, tentacleThree.getZ());
-				Position positionFour = new Position(tentacleFour.getX(), tentacleFour.getY() + i, tentacleFour.getZ());
-				World.sendGraphics(2449, 0, i * 3, positionOne);
-				World.sendGraphics(2449, 0, i * 3, positionTwo);
-				World.sendGraphics(2449, 0, i * 3, positionThree);
-				World.sendGraphics(2449, 0, i * 3, positionFour);
-				if (!impactPositions.contains(positionOne))
-					impactPositions.add(positionOne);
-				if (!impactPositions.contains(positionTwo))
-					impactPositions.add(positionTwo);
-				if (!impactPositions.contains(positionThree))
-					impactPositions.add(positionThree);
-				if (!impactPositions.contains(positionFour))
-					impactPositions.add(positionFour);
-			}
-			for (Position position : impactPositions) {
-				if (target.getPosition().distance(position) < 1 && npc.getHp() > 0) {
-					target.hit(new Hit().randDamage(22, 40));
-					damagedPlayer = true;
-				}
-			}
-		});
+	public void startDeath(Hit killHit) {
+		if (!enraged) {
+			// OSRS: at 0 HP she heals 140 (of 900), restores her drained stats and enrages instead of dying
+			enraged = true;
+			enrageAttacks = 0;
+			npc.clearHits();
+			npc.setHp(Math.max(1, (int) Math.round(npc.getMaxHp() * ENRAGE_HEAL)));
+			for (StatType stat : new StatType[] { StatType.Attack, StatType.Defence, StatType.Strength, StatType.Ranged, StatType.Magic })
+				getStat(stat).currentLevel = getStat(stat).fixedLevel;
+			npc.animate(ATTACK_ANIM);
+			updateLastAttack(ENRAGE_SPEED);
+			return;
+		}
+		super.startDeath(killHit);
 	}
 }

@@ -186,10 +186,18 @@ public final class Raid4Items {
 			return;
 		}
 		int max = can;
+		int tomeId = item.getId();
 		player.integerInput("How many charges? (up to " + NumberUtils.formatNumber(max) + ")", n -> {
 			if (n < 1)
 				return;
-			int add = Math.min(n, max);
+			// re-checked: runes can be spent (or the tome moved) before the box is answered; the removes are unchecked
+			if (item.getContainer() != player.getInventory() || item.getId() != tomeId)
+				return;
+			int affordable = Math.min(player.getInventory().getAmount(ItemID.ASTRAL_RUNE) / 3,
+				player.getInventory().getAmount(ItemID.NATURE_RUNE) / 2);
+			int add = Math.min(Math.min(n, max), Math.min(affordable, MAX_CHARGES - AttributeExtensions.getCharges(item)));
+			if (add < 1)
+				return;
 			player.getInventory().remove(ItemID.ASTRAL_RUNE, add * 3);
 			player.getInventory().remove(ItemID.NATURE_RUNE, add * 2);
 			AttributeExtensions.addCharges(item, add);

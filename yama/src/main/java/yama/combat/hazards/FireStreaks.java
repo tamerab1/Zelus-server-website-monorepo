@@ -4,6 +4,7 @@ import io.ruin.cache.Color;
 import io.ruin.model.World;
 import io.ruin.model.combat.Hit;
 import io.ruin.model.entity.npc.NPC;
+import io.ruin.model.entity.player.Player;
 import io.ruin.model.map.Position;
 import io.ruin.utility.Random;
 import yama.combat.Yama;
@@ -14,6 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class FireStreaks extends Hazard {
+
+	/** OSRS: fire streaks sear (root) the player; it is the shadow waves that knock out protection prayers. */
+	private static void sear(Player p, NPC npc) {
+		p.freeze(1, npc);
+		p.freezeDelay.delay(2);
+	}
+
 	@Override
 	public void sendHazard(NPC npc, Phase phase) {
 		Yama yama = (Yama) npc.getCombat();
@@ -52,7 +60,7 @@ public class FireStreaks extends Hazard {
 						if(p.getPosition().distance(pos) < 1 || p.getPosition().distance(secondaryPos) < 1) {
 							if(yama.getFireImmunityTicks() < 1) {
 								p.hit(new Hit(npc).fixedDamage(25));
-								p.getPrayer().slashPrayers();
+								sear(p, npc);
 							} else {
 								p.sendMessage(Color.ORANGE2.wrap("The Glyph of Fire absorbs" +
 									" the damage from the attack."));
@@ -69,7 +77,7 @@ public class FireStreaks extends Hazard {
 						if(p.getPosition().distance(pos) < 1 || p.getPosition().distance(secondaryPos) < 1) {
 							if(yama.getFireImmunityTicks() < 1) {
 								p.hit(new Hit(npc).fixedDamage(25));
-								p.getPrayer().slashPrayers();
+								sear(p, npc);
 							} else {
 								p.sendMessage(Color.ORANGE2.wrap("The Glyph of Fire absorbs" +
 									" the damage from the attack."));

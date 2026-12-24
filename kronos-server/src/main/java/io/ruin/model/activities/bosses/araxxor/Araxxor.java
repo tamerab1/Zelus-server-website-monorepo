@@ -34,7 +34,9 @@ import io.ruin.model.stat.StatType;
 import io.ruin.utility.Broadcast;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Araxxor extends NPCCombat {
 
@@ -56,9 +58,27 @@ public class Araxxor extends NPCCombat {
 	private static final Projectile ACID_STRIKE_PROJECTILE = new Projectile(1481, 25 + 10, 0, 30 + 20, 180 - 30, 0, 55,
 			255);
 
+	/** Enrage threshold as a fraction of max HP (OSRS: below 255 of 1020). */
+	private static final double ENRAGE_HP_FRACTION = 0.25;
+	private static final int ATTACK_TICKS = 6;
+	private static final int ENRAGED_ATTACK_TICKS = 4;
+
+	private static final int MELEE_MAX = 38;
+	private static final int MELEE_PROTECTED_MAX = 5;
+	private static final int RANGED_MAX = 34;
+	private static final int RANGED_PROTECTED_MAX = 18;
+	private static final int MAGIC_MAX = 21;
+	private static final int MAGIC_PROTECTED_MAX = 10;
+	private static final int CLEAVE_MAX = 38;
+	private static final int CLEAVE_PROTECTED_MAX = 13;
+
 	boolean enraged = false;
 
 	List<NPC> mirrorbacks = new ArrayList<>();
+
+	/** Egg id of the first egg to hatch; its colour decides the special for the whole fight. */
+	int specialEgg = -1;
+	private final Map<Player, Integer> ticksOnPool = new HashMap<>();
 
 	@Override
 	public void init() {
@@ -82,49 +102,47 @@ public class Araxxor extends NPCCombat {
 				new Position(npc.getPosition().getRegion().baseX + 41, npc.getPosition().getRegion().baseY + 32, 0));
 		spawnEggs();
 		npc.getDef().occupyTiles = false;
-		npc.hitListener = new HitListener().postDamage(this::postDamage).preDamage((hit) -> {
-			if (hit.attackStyle != null) {
-				if (!hit.attackStyle.isMelee()) {
-					hit.attacker.player.sendMessage("Only melee attacks can deal damage to Araxxor.");
-					hit.block();
-				}
-			}
-			if (!mirrorbacks.isEmpty() && hit.damage > 0) {
-				for (int i = mirrorbacks.size() - 1; i >= 0; i--) {
-					int damageToMirrorback = hit.damage / 4;
-					hit.damage -= damageToMirrorback;
-					if (target == null)
-						break;
-					if (mirrorbacks.get(i).getPosition().distance(target.getPosition()) < 7) {
-						mirrorbacks.get(i).hit(new Hit(hit.attacker).fixedDamage(damageToMirrorback));
-					}
-					if (mirrorbacks.get(i).getHp() < 1) {
-						mirrorbacks.remove(i);
-					}
-				}
-			}
-		});
-		npc.deathEndListener = (entity, killer, killHit) -> onDeath(killer.player);
+		npc.hitListener = new HitListener().postDamage(this::postDamage).preDamage(this::redirectToMirrorbacks);
+		npc.deathEndListener = (entity, killer, killHit) -> onDeath(killer == null ? null : killer.player);
+	}
 
+	/** A living Mirrorback absorbs 20% of the damage Araxxor takes (it reflects half of that itself). */
+	private void redirectToMirrorbacks(Hit hit) {
+		mirrorbacks.removeIf(m -> m.isRemoved() || m.getHp() < 1);
+		if (mirrorbacks.isEmpty() || hit.damage <= 0 || hit.attacker == null || target == null)
+			return;
+		for (NPC mirrorback : mirrorbacks) {
+			if (mirrorback.getPosition().distance(target.getPosition()) >= 7)
+				continue;
+			int absorbed = hit.damage / 5;
+			if (absorbed < 1)
+				continue;
+			hit.damage -= absorbed;
+			mirrorback.hit(new Hit(hit.attacker).fixedDamage(absorbed));
+		}
 	}
 
 	boolean canAttack = true;
 
 	private void postDamage(Hit hit) {
-		int healthPercentage = npc.getHp() * 100 / npc.getMaxHp();
-		if (healthPercentage <= 25 && !enraged) {
-			canAttack = false;
-			npc.animate(11488);
-			npc.getCombat().getInfo().attack_ticks = 4;
-			npc.getCombat().getStat(StatType.Defence).alter(npc.getCombat().getStat(StatType.Defence).currentLevel + 35);
-			npc.getCombat().getStat(StatType.Magic).alter(npc.getCombat().getStat(StatType.Magic).currentLevel + 28);
-			npc.getCombat().getStat(StatType.Ranged).alter(npc.getCombat().getStat(StatType.Ranged).currentLevel + 31);
-			World.startEvent(e -> {
-				e.delay(3);
-				canAttack = true;
-				enraged = true;
-			});
-		}
+		if (enraged || npc.getHp() < 1 || npc.getHp() > npc.getMaxHp() * ENRAGE_HP_FRACTION)
+			return;
+		enraged = true;
+		canAttack = false;
+		npc.animate(11488);
+		npc.getCombat().getStat(StatType.Defence).alter(npc.getCombat().getStat(StatType.Defence).currentLevel + 35);
+		npc.getCombat().getStat(StatType.Magic).alter(npc.getCombat().getStat(StatType.Magic).currentLevel + 28);
+		npc.getCombat().getStat(StatType.Ranged).alter(npc.getCombat().getStat(StatType.Ranged).currentLevel + 31);
+		World.startEvent(e -> {
+			e.delay(3);
+			canAttack = true;
+		});
+	}
+
+	/** Attack speed is per fight; never write it into the shared combat info. */
+	@Override
+	protected void afterAttack() {
+		updateLastAttack(enraged ? ENRAGED_ATTACK_TICKS : ATTACK_TICKS);
 	}
 
 	@Override
@@ -132,38 +150,37 @@ public class Araxxor extends NPCCombat {
 		follow(0);
 	}
 
-	int attacks = 0;
-	int attacksUntilEgg = 4;
+	int standardAttacks = 0;
+	boolean specialPending = false;
 	boolean timerStarted = false;
 
 	@Override
 	public boolean attack() {
-		if (npc.getId() == 13669 || npc.isHidden() || !canAttack)
-			return true;
+		if (npc.getId() == 13669 || npc.isHidden() || !canAttack || !target.isPlayer())
+			return false;
 		if (!timerStarted) {
 			timerStarted = true;
 			target.player.araxxorTimer = new ActivityTimer();
 		}
-		if (attacksUntilEgg-- == 0) {
-			attacksUntilEgg = 4;
-			hatchEgg();
-		}
-		if (attacks == 7) {
-			attacks = 0;
-			if (Random.get(1) == 0) {
-				npc.animate(11476);
-				acidDisperse(target.player);
-				return true;
-			} else {
-				acidDrip(target.player);
-				return true;
+		if (specialPending) {
+			specialPending = false;
+			switch (specialEgg) {
+				case RED_EGG -> acidDrip(target.player);
+				case WHITE_EGG -> {
+					npc.animate(11476);
+					acidDisperse(target.player);
+				}
+				default -> {
+					npc.animate(11476);
+					fireVenomBall(target.player);
+				}
 			}
+			return true;
 		}
-		if (withinDistance(1)) {
-			if (!enraged)
-				meleeAttack();
-			else
-				cleaveAttack(target.player);
+		if (enraged && withinDistance(2)) {
+			cleaveAttack(target.player);
+		} else if (!enraged && withinDistance(1)) {
+			meleeAttack();
 		} else {
 			int magicDefence = target.player.getEquipment().bonuses[EquipmentStats.MAGIC_DEFENCE];
 			int rangedDefence = target.player.getEquipment().bonuses[EquipmentStats.RANGE_DEFENCE];
@@ -173,33 +190,52 @@ public class Araxxor extends NPCCombat {
 				rangedAttack();
 			}
 		}
-		attacks++;
+		// OSRS: first egg hatches after 3 standard attacks, then one every 6; a special follows every 6th.
+		standardAttacks++;
+		if (standardAttacks == 3 || (standardAttacks > 3 && (standardAttacks - 3) % 6 == 0))
+			hatchEgg();
+		if (standardAttacks % 6 == 0)
+			specialPending = true;
 		return true;
+	}
+
+	private boolean prays(Prayer prayer) {
+		return target.isPlayer() && target.player.getPrayer().isActive(prayer);
 	}
 
 	private void meleeAttack() {
 		npc.animate(11480);
-		int maxHit = info.max_damage;
-		if (target.isPlayer() && target.player.getPrayer().isActive(Prayer.PROTECT_FROM_MELEE))
-			maxHit = 12;
-		target.hit(new Hit().randDamage(maxHit));
+		int maxHit = prays(Prayer.PROTECT_FROM_MELEE) ? MELEE_PROTECTED_MAX : MELEE_MAX;
+		target.hit(new Hit(npc, AttackStyle.SLASH).randDamage(maxHit).ignorePrayer());
 	}
 
 	private void rangedAttack() {
 		npc.animate(RANGED_ANIM);
 		int delay = RANGED_PROJECTILE.send(npc, target);
+		int maxHit = prays(Prayer.PROTECT_FROM_MISSILES) ? RANGED_PROTECTED_MAX : RANGED_MAX;
 		Hit hit = new Hit(npc, AttackStyle.RANGED)
-				.randDamage(info.max_damage)
+				.randDamage(maxHit)
+				.ignorePrayer()
 				.clientDelay(delay);
+		hit.postDamage(t -> {
+			if (hit.damage > 0 && t.isPlayer())
+				t.player.getStats().get(StatType.Defence).drain(0.09);
+		});
 		target.hit(hit);
 	}
 
 	private void magicAttack() {
 		npc.animate(MAGIC_ANIM);
 		int delay = MAGIC_PROJECTILE.send(npc, target);
+		int maxHit = prays(Prayer.PROTECT_FROM_MAGIC) ? MAGIC_PROTECTED_MAX : MAGIC_MAX;
 		Hit hit = new Hit(npc, AttackStyle.MAGIC)
-				.randDamage(info.max_damage)
+				.randDamage(maxHit)
+				.ignorePrayer()
 				.clientDelay(delay);
+		hit.postDamage(t -> {
+			if (hit.damage > 0 && t.isPlayer())
+				t.player.getStats().get(StatType.Prayer).drain(0.09);
+		});
 		target.hit(hit);
 	}
 
@@ -246,19 +282,17 @@ public class Araxxor extends NPCCombat {
 				impactPositions.add(centrePos[0]);
 			}
 			e.delay(2);
-			venomPools.addAll(impactPositions);
+			if (npc.getHp() < 1)
+				return;
+			impactPositions.forEach(this::addPool);
 			for (NPC n : npc.localNpcs()) {
-				for (Position pos : impactPositions) {
-					if (n.getPosition().distance(pos) < 1) {
-						npc.hit(new Hit().randDamage(info.max_damage));
-					}
-				}
+				if (impactPositions.stream().anyMatch(pos -> n.getPosition().distance(pos) < 1))
+					n.hit(new Hit().randDamage(CLEAVE_MAX));
 			}
 			for (Player p : npc.localPlayers()) {
-				for (Position pos : impactPositions) {
-					if (p.getPosition().distance(pos) < 1) {
-						p.hit(new Hit().randDamage(info.max_damage));
-					}
+				if (impactPositions.stream().anyMatch(pos -> p.getPosition().distance(pos) < 1)) {
+					int maxHit = p.getPrayer().isActive(Prayer.PROTECT_FROM_MELEE) ? CLEAVE_PROTECTED_MAX : CLEAVE_MAX;
+					p.hit(new Hit().randDamage(maxHit));
 				}
 			}
 		});
@@ -272,7 +306,7 @@ public class Araxxor extends NPCCombat {
 					|| player.getPosition().regionId() != npc.getPosition().regionId());
 			for (int i = 0; i < 6; i++) {
 				e.delay(1);
-				venomPools.add(player.getPosition().copy());
+				addPool(player.getPosition().copy());
 			}
 		});
 	}
@@ -291,12 +325,20 @@ public class Araxxor extends NPCCombat {
 			World.startEvent(e -> {
 				int delay = ACID_POOL_PROJECTILE.send(npc, pos.getX(), pos.getY());
 				e.delay(World.getTicks(delay) + 1);
-				venomPools.add(pos);
+				if (npc.getHp() > 0)
+					addPool(pos);
 			});
 		}
 	}
 
 	private void onDeath(Player player) {
+		clearArena();
+		npc.transform(13669);
+		if (player != null && player.araxxorTimer != null)
+			player.araxxorBestTime = player.araxxorTimer.stop(player, player.araxxorBestTime);
+	}
+
+	private void clearArena() {
 		acidPoolsObjects.forEach(GameObject::remove);
 		acidPoolsObjects.clear();
 		venomPools.clear();
@@ -308,29 +350,40 @@ public class Araxxor extends NPCCombat {
 		spiderEggs.clear();
 		mirrorbacks.forEach(NPC::remove);
 		mirrorbacks.clear();
+		ticksOnPool.clear();
 		enraged = false;
-		npc.transform(13669);
-		if (player.araxxorTimer != null)
-			player.araxxorBestTime = player.araxxorTimer.stop(player, player.araxxorBestTime);
+	}
+
+	private void addPool(Position pos) {
+		if (venomPools.stream().noneMatch(p -> p.equals(pos)))
+			venomPools.add(pos);
 	}
 
 	@Override
 	public void process() {
-		if (npc.isHidden())
+		// The instance was torn down (player left/logged out): take the spawned eggs, araxytes and pools with us.
+		if (npc.getPosition().getRegion().dynamicData == null) {
+			clearArena();
+			npc.remove();
+			return;
+		}
+		if (npc.isHidden() || npc.getId() == 13669 || npc.getHp() < 1)
 			return;
 		for (Position pos : venomPools) {
-			if (Tile.getObject(54148, pos.getX(), pos.getY(), 0) == null) {
+			if (Tile.getObject(54148, pos.getX(), pos.getY(), pos.getZ()) == null) {
 				GameObject pool = new GameObject(54148, pos, 10, 0).spawn();
 				acidPoolsObjects.add(pool);
 			}
-			npc.localPlayers().forEach(p -> {
-				World.startEvent(event -> {
-					event.delay(1);
-					if (p.getPosition().distance(pos) < 1 && npc.getHp() > 0) {
-						p.hit(new Hit(HitType.VENOM).randDamage(9, 12));
-					}
-				});
-			});
+		}
+		for (Player p : npc.localPlayers()) {
+			boolean onPool = venomPools.stream().anyMatch(pos -> p.getPosition().distance(pos) < 1);
+			if (!onPool) {
+				ticksOnPool.remove(p);
+				continue;
+			}
+			// OSRS: pools start at 4 and hit harder the longer you stand in them.
+			int ticks = ticksOnPool.merge(p, 1, Integer::sum);
+			p.hit(new Hit(HitType.VENOM).fixedDamage(Math.min(4 + (ticks - 1), 12)));
 		}
 	}
 
@@ -345,8 +398,8 @@ public class Araxxor extends NPCCombat {
 	int getEggFromPattern(int pattern) {
 		return switch (pattern) {
 			case 0 -> RED_EGG;
-			case 1 -> WHITE_EGG;
-			case 2 -> GREEN_EGG;
+			case 1 -> GREEN_EGG;
+			case 2 -> WHITE_EGG;
 			default -> -1;
 		};
 	}
@@ -366,6 +419,8 @@ public class Araxxor extends NPCCombat {
 			if (pattern > 2)
 				pattern = 0;
 			int egg = getEggFromPattern(pattern);
+			if (i == 0)
+				specialEgg = egg;
 			NPC eggNPC = new NPC(egg).spawn(eggSpawns.get(i));
 			eggNPC.getCombat().setAllowRetaliate(false);
 			spiderEggs.add(eggNPC);
@@ -376,6 +431,12 @@ public class Araxxor extends NPCCombat {
 	private void hatchEgg() {
 		if (spiderEggs.isEmpty())
 			return;
+		NPC egg = spiderEggs.getFirst();
+		// An egg destroyed before hatching uses up its slot; the next one hatches 6 attacks later.
+		if (egg.isRemoved() || egg.getHp() < 1) {
+			spiderEggs.removeFirst();
+			return;
+		}
 		spiderEggs.getFirst().getCombat().setAllowRetaliate(true);
 		spiderEggs.getFirst().transform(spiderEggs.getFirst().getId() + 1);
 		spiderEggs.getFirst().animate(11503);
@@ -387,7 +448,12 @@ public class Araxxor extends NPCCombat {
 	}
 
 	private void fireVenomBall(Player player) {
-		Direction direction = Direction.getDirection(npc.getPosition(), player.getPosition());
+		// The ball travels along the dominant axis from Araxxor's centre towards the player.
+		int dx = player.getPosition().getX() - npc.getCentrePosition().getX();
+		int dy = player.getPosition().getY() - npc.getCentrePosition().getY();
+		Direction direction = Math.abs(dx) >= Math.abs(dy)
+				? (dx >= 0 ? Direction.EAST : Direction.WEST)
+				: (dy >= 0 ? Direction.NORTH : Direction.SOUTH);
 		switch (direction) {
 			case NORTH -> {
 				Position startPosition = new Position(player.getPosition().getX(), npc.getCentrePosition().getY() + 2,
@@ -397,12 +463,15 @@ public class Araxxor extends NPCCombat {
 				int delay = ACID_STRIKE_PROJECTILE.send(npc, targetPos.getX(), targetPos.getY());
 				World.startEvent(e -> {
 					Position currentPosition = startPosition.copy();
+					boolean[] struck = {false};
 					for (int i = 0; i < 6; i++) {
 						e.delay(1);
 						for (int j = 0; j < 2; j++) {
-							if (player.getPosition().distance(currentPosition) < 2)
-								player.hit(new Hit(HitType.VENOM).randDamage(9, 12));
-							venomPools.add(currentPosition);
+							if (!struck[0] && player.getPosition().distance(currentPosition) < 2) {
+								struck[0] = true; // one hit per ball (OSRS ~18 venom), not one per tile
+								player.hit(new Hit(HitType.VENOM).randDamage(18));
+							}
+							addPool(currentPosition);
 							currentPosition = new Position(currentPosition.getX(), currentPosition.getY() + 1,
 									currentPosition.getZ());
 						}
@@ -417,12 +486,15 @@ public class Araxxor extends NPCCombat {
 				int delay = ACID_STRIKE_PROJECTILE.send(npc, targetPos.getX(), targetPos.getY());
 				World.startEvent(e -> {
 					Position currentPosition = startPosition.copy();
+					boolean[] struck = {false};
 					for (int i = 0; i < 6; i++) {
 						e.delay(1);
 						for (int j = 0; j < 2; j++) {
-							if (player.getPosition().distance(currentPosition) < 2)
-								player.hit(new Hit(HitType.VENOM).randDamage(9, 12));
-							venomPools.add(currentPosition);
+							if (!struck[0] && player.getPosition().distance(currentPosition) < 2) {
+								struck[0] = true; // one hit per ball (OSRS ~18 venom), not one per tile
+								player.hit(new Hit(HitType.VENOM).randDamage(18));
+							}
+							addPool(currentPosition);
 							currentPosition = new Position(currentPosition.getX(), currentPosition.getY() - 1,
 									currentPosition.getZ());
 						}
@@ -437,12 +509,15 @@ public class Araxxor extends NPCCombat {
 				int delay = ACID_STRIKE_PROJECTILE.send(npc, targetPos.getX(), targetPos.getY());
 				World.startEvent(e -> {
 					Position currentPosition = startPosition.copy();
+					boolean[] struck = {false};
 					for (int i = 0; i < 6; i++) {
 						e.delay(1);
 						for (int j = 0; j < 2; j++) {
-							if (player.getPosition().distance(currentPosition) < 2)
-								player.hit(new Hit(HitType.VENOM).randDamage(9, 12));
-							venomPools.add(currentPosition);
+							if (!struck[0] && player.getPosition().distance(currentPosition) < 2) {
+								struck[0] = true; // one hit per ball (OSRS ~18 venom), not one per tile
+								player.hit(new Hit(HitType.VENOM).randDamage(18));
+							}
+							addPool(currentPosition);
 							currentPosition = new Position(currentPosition.getX() + 1, currentPosition.getY(),
 									currentPosition.getZ());
 						}
@@ -457,12 +532,15 @@ public class Araxxor extends NPCCombat {
 				int delay = ACID_STRIKE_PROJECTILE.send(npc, targetPos.getX(), targetPos.getY());
 				World.startEvent(e -> {
 					Position currentPosition = startPosition.copy();
+					boolean[] struck = {false};
 					for (int i = 0; i < 6; i++) {
 						e.delay(1);
 						for (int j = 0; j < 2; j++) {
-							if (player.getPosition().distance(currentPosition) < 2)
-								player.hit(new Hit(HitType.VENOM).randDamage(9, 12));
-							venomPools.add(currentPosition);
+							if (!struck[0] && player.getPosition().distance(currentPosition) < 2) {
+								struck[0] = true; // one hit per ball (OSRS ~18 venom), not one per tile
+								player.hit(new Hit(HitType.VENOM).randDamage(18));
+							}
+							addPool(currentPosition);
 							currentPosition = new Position(currentPosition.getX() - 1, currentPosition.getY(),
 									currentPosition.getZ());
 						}
@@ -472,31 +550,35 @@ public class Araxxor extends NPCCombat {
 		}
 	}
 
+	/*
+	 * OSRS rates: noxious point/blade/pommel 1/200 each, araxyte fang 1/600 (unique table 135/8100 = 1/60),
+	 * araxyte head ~1/250, jar of venom ~1/1500.
+	 */
 	public static LootTable table = new LootTable()
-			.addTable(1,
-					new LootItem(29794, 1, 2).broadcast(Broadcast.GLOBAL),
-					new LootItem(29790, 1, 2).broadcast(Broadcast.GLOBAL),
-					new LootItem(29792, 1, 2).broadcast(Broadcast.GLOBAL),
+			.addTable(135,
+					new LootItem(29794, 1, 3).broadcast(Broadcast.GLOBAL),
+					new LootItem(29790, 1, 3).broadcast(Broadcast.GLOBAL),
+					new LootItem(29792, 1, 3).broadcast(Broadcast.GLOBAL),
 					new LootItem(29799, 1, 1).broadcast(Broadcast.GLOBAL))
-			.addTable(35,
+			.addTable(2065,
 					new LootItem(ItemID.RUNE_KITESHIELD + 1, 2, 4),
 					new LootItem(ItemID.RUNE_PLATELEGS + 1, 2, 4),
 					new LootItem(ItemID.DRAGON_MACE, 2, 4),
 					new LootItem(ItemID.RUNE_2H_SWORD + 1, 5, 1),
 					new LootItem(ItemID.DRAGON_PLATELEGS + 1, 2, 1),
 					new LootItem(29784, 2, 4))
-			.addTable(20,
+			.addTable(1180,
 					new LootItem(ItemID.DEATH_RUNE, 250, 6),
 					new LootItem(ItemID.NATURE_RUNE, 80, 3),
 					new LootItem(ItemID.MUD_RUNE, 100, 1),
 					new LootItem(ItemID.BLOOD_RUNE, 180, 1))
-			.addTable(17,
+			.addTable(1003,
 					new LootItem(ItemID.YEW_SEED, 1, 6),
 					new LootItem(ItemID.TOADFLAX_SEED, 4, 4),
 					new LootItem(ItemID.RANARR_SEED, 3, 1),
 					new LootItem(ItemID.SNAPDRAGON_SEED, 3, 1),
 					new LootItem(ItemID.MAGIC_SEED, 2, 1))
-			.addTable(19,
+			.addTable(1121,
 					new LootItem(ItemID.RANARR_SEED, 1, 12),
 					new LootItem(ItemID.SNAPDRAGON_SEED, 1, 11),
 					new LootItem(ItemID.TORSTOL_SEED, 1, 10),
@@ -513,7 +595,7 @@ public class Araxxor extends NPCCombat {
 					new LootItem(ItemID.DRAGONFRUIT_TREE_SEED, 1, 2),
 					new LootItem(ItemID.CELASTRUS_SEED, 1, 1),
 					new LootItem(ItemID.REDWOOD_TREE_SEED, 1, 1))
-			.addTable(19,
+			.addTable(1121,
 					new LootItem(ItemID.COAL + 1, 120, 6),
 					new LootItem(ItemID.ADAMANTITE_ORE + 1, 85, 6),
 					new LootItem(ItemID.RAW_SHARK + 1, 21, 6),
@@ -522,7 +604,7 @@ public class Araxxor extends NPCCombat {
 					new LootItem(ItemID.RAW_SHARK + 1, 100, 2),
 					new LootItem(ItemID.RAW_MONKFISH + 1, 120, 2),
 					new LootItem(ItemID.PURE_ESSENCE + 1, 1200, 2))
-			.addTable(25,
+			.addTable(1475,
 					new LootItem(29782, 3, 50),
 					new LootItem(ItemID.EARTH_ORB + 1, 45, 42),
 					new LootItem(29784, 6, 40),
@@ -532,7 +614,7 @@ public class Araxxor extends NPCCombat {
 					new LootItem(ItemID.RED_SPIDERS_EGGS + 1, 40, 17),
 					new LootItem(29784, 12, 17),
 					new LootItem(ItemID.BARK, 15, 11),
-					new LootItem(29788, 1, 4),
+					new LootItem(29788, 1, 6),
 					new LootItem(29786, 1, 1));
 
 	boolean looted = false;
@@ -541,10 +623,10 @@ public class Araxxor extends NPCCombat {
 		AraxyteVenomSack.register();
 
 		NPCAction.register(13669, "harvest", (player, npc) -> {
-			if (((Araxxor) npc.getCombat()).looted) {
+			Araxxor combat = (Araxxor) npc.getCombat();
+			if (combat.looted || npc.isRemoved())
 				return;
-			}
-			((Araxxor) npc.getCombat()).looted = true;
+			combat.looted = true;
 			player.animate(832);
 			int rolls = 1;
 			if (player.getEquipment().get(Equipment.SLOT_RING) != null
@@ -571,36 +653,50 @@ public class Araxxor extends NPCCombat {
 					npc.getCombat().getRareDropAnnounce(player, item, npc);
 				}
 				player.addToCollectionLog(item);
-				GroundItem gi = new GroundItem(item.getId(), item.getAmount()).owner(player).position(npc.getPosition())
-						.spawn();
+				new GroundItem(item.getId(), item.getAmount()).owner(player).position(npc.getPosition()).spawn();
 			}
+			// Harvesting keeps the regular pet roll; destroying doubles it.
+			maybeDropPet(player, HARVEST_PET_RATE);
 			npc.remove();
-			World.startEvent(e -> {
-				e.delay(10);
-				new NPC(13668).spawn(npc.getPosition().getRegion().baseX + 49, npc.getPosition().getRegion().baseY + 24, 0, 4);
-			});
+			respawnAfterLoot(player, npc);
 		});
 
 		NPCAction.register(13669, "destroy", (player, npc) -> {
-			if (npc.isRemoved())
+			if (npc.isRemoved() || ((Araxxor) npc.getCombat()).looted)
 				return;
 			player.dialogue(
 					new YesNoDialogue("Are you sure you want to destroy your regular loot for a chance at receiving nid?",
 							"This roll is 2x more common to roll the pet.", new Item(29836), () -> {
+								Araxxor combat = (Araxxor) npc.getCombat();
+								// The dialogue can be confirmed after the corpse was already harvested/destroyed.
+								if (npc.isRemoved() || combat.looted)
+									return;
+								combat.looted = true;
 								npc.remove();
-								maybeDropPetOnDestroy(player);
-								World.startEvent(e -> {
-									e.delay(10);
-									new NPC(13668).spawn(npc.getPosition().getRegion().baseX + 49,
-											npc.getPosition().getRegion().baseY + 24, 0, 4);
-								});
+								maybeDropPet(player, HARVEST_PET_RATE / 2);
+								respawnAfterLoot(player, npc);
 							}));
 		});
 	}
 
-	private static void maybeDropPetOnDestroy(Player player) {
+	/** Server pet rate for a harvest; the 'destroy' option halves it (OSRS: 1/3000 harvest, 1/1500 destroy). */
+	private static final float HARVEST_PET_RATE = 1000.0F;
+
+	private static void respawnAfterLoot(Player player, NPC corpse) {
+		int x = corpse.getPosition().getRegion().baseX + 49;
+		int y = corpse.getPosition().getRegion().baseY + 24;
+		int regionId = corpse.getPosition().regionId();
+		World.startEvent(e -> {
+			e.delay(10);
+			// Don't respawn into an instance that was torn down while we waited.
+			if (corpse.getPosition().getRegion().dynamicData == null || player.getPosition().regionId() != regionId)
+				return;
+			new NPC(13668).spawn(x, y, 0, 4);
+		});
+	}
+
+	private static void maybeDropPet(Player player, float petDropAverage) {
 		var pPerks = player.getPlayerPerkHandler();
-		var petDropAverage = 500.0F;
 		if (pPerks.getActivePerks(player).contains(Perks.THE_PET_HUNTER)) {
 			var perkIndex = pPerks.getActivePerkIndex(player, Perks.THE_PET_HUNTER);
 			var c = (ThePetHunter) pPerks.getActivePerks(player).get(perkIndex).getPerk(player);

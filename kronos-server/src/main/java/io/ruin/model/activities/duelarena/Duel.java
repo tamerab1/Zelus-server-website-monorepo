@@ -89,8 +89,8 @@ public class Duel extends ItemContainer {
 					if (slot == 0) {
 						if (p.getDuel().count(995) <= 0)
 							return;
-						p.getDuel().remove(995, 1);
-						p.getInventory().add(995, 1);
+						if (!unstakeCurrency(p, 995, 1))
+							return;
 
 						int total = p.getDuel().count(995);
 						if (total >= Integer.MAX_VALUE)
@@ -108,8 +108,8 @@ public class Duel extends ItemContainer {
 					if (slot == 1) {
 						if (1 > p.getInventory().count(995))
 							return;
-						p.getDuel().add(995, 1);
-						p.getInventory().remove(995, 1);
+						if (!stakeCurrency(p, 995, 1))
+							return;
 
 						int total = p.getDuel().count(995);
 						if (total >= Integer.MAX_VALUE)
@@ -126,8 +126,8 @@ public class Duel extends ItemContainer {
 					if (slot == 2) {
 						if (100_000 > p.getInventory().count(995))
 							return;
-						p.getDuel().add(995, 100_000);
-						p.getInventory().remove(995, 100_000);
+						if (!stakeCurrency(p, 995, 100_000))
+							return;
 
 						int total = p.getDuel().count(995);
 						if (total >= Integer.MAX_VALUE)
@@ -144,8 +144,8 @@ public class Duel extends ItemContainer {
 					if (slot == 3) {
 						if (1_000_000 > p.getInventory().count(995))
 							return;
-						p.getDuel().add(995, 1_000_000);
-						p.getInventory().remove(995, 1_000_000);
+						if (!stakeCurrency(p, 995, 1_000_000))
+							return;
 
 						int total = p.getDuel().count(995);
 						if (total >= Integer.MAX_VALUE)
@@ -162,8 +162,8 @@ public class Duel extends ItemContainer {
 					if (slot == 4) {
 						if (10_000_000 > p.getInventory().count(995))
 							return;
-						p.getDuel().add(995, 10_000_000);
-						p.getInventory().remove(995, 10_000_000);
+						if (!stakeCurrency(p, 995, 10_000_000))
+							return;
 
 						int total = p.getDuel().count(995);
 						if (total >= Integer.MAX_VALUE)
@@ -184,11 +184,12 @@ public class Duel extends ItemContainer {
 								return;
 							}
 							if (value == 0) {
-								p.getInventory().add(995, p.getDuel().count(13204));
-								p.getDuel().remove(995, p.getDuel().count(13204));
+								// was: paid out the staked PLATINUM TOKEN count as coins, and removed coins instead
+								if (!unstakeCurrency(p, 995, Integer.MAX_VALUE))
+									return;
 							} else {
-								p.getDuel().add(995, value);
-								p.getInventory().remove(995, value);
+								if (!stakeCurrency(p, 995, value))
+									return;
 							}
 
 							int total = p.getDuel().count(995);
@@ -205,10 +206,10 @@ public class Duel extends ItemContainer {
 				h.actions[19] = (DefaultAction) (p, option, slot, itemId) -> {
 					int coins = p.getDuel().getAmount(995);
 					if (slot == 0) {
-						if (!p.getInventory().contains(13204))
+						if (p.getDuel().count(13204) <= 0) // was the inventory: each click paid a free token
 							return;
-						p.getDuel().remove(13204, 1);
-						p.getInventory().add(13204, 1);
+						if (!unstakeCurrency(p, 13204, 1))
+							return;
 
 						int total = p.getDuel().count(13204);
 						if (total >= Integer.MAX_VALUE)
@@ -225,8 +226,8 @@ public class Duel extends ItemContainer {
 					if (slot == 1) {
 						if (!p.getInventory().contains(13204))
 							return;
-						p.getDuel().add(13204, 1);
-						p.getInventory().remove(13204, 1);
+						if (!stakeCurrency(p, 13204, 1))
+							return;
 
 						int total = p.getDuel().count(13204);
 						if (total >= Integer.MAX_VALUE)
@@ -243,8 +244,8 @@ public class Duel extends ItemContainer {
 					if (slot == 2) {
 						if (100 > p.getInventory().count(13204))
 							return;
-						p.getDuel().add(13204, 100);
-						p.getInventory().remove(13204, 100);
+						if (!stakeCurrency(p, 13204, 100))
+							return;
 
 						int total = p.getDuel().count(13204);
 						if (total >= Integer.MAX_VALUE)
@@ -261,8 +262,8 @@ public class Duel extends ItemContainer {
 					if (slot == 3) {
 						if (1_000 > p.getInventory().count(13204))
 							return;
-						p.getDuel().add(13204, 1_000);
-						p.getInventory().remove(13204, 1_000);
+						if (!stakeCurrency(p, 13204, 1_000))
+							return;
 
 						int total = p.getDuel().count(13204);
 						if (total >= Integer.MAX_VALUE)
@@ -279,8 +280,8 @@ public class Duel extends ItemContainer {
 					if (slot == 4) {
 						if (10_000_000 > p.getInventory().count(13204))
 							return;
-						p.getDuel().add(13204, 10_000_000);
-						p.getInventory().remove(13204, 10_000_000);
+						if (!stakeCurrency(p, 13204, 10_000_000))
+							return;
 
 						int total = p.getDuel().count(13204);
 						if (total >= Integer.MAX_VALUE)
@@ -301,12 +302,11 @@ public class Duel extends ItemContainer {
 								return;
 							}
 							if (value == 0) {
-								p.getInventory().add(13204, p.getDuel().count(13204));
-								p.getDuel().remove(13204, p.getDuel().count(13204));
+								unstakeCurrency(p, 13204, Integer.MAX_VALUE);
 								return;
 							}
-							p.getDuel().add(13204, value);
-							p.getInventory().remove(13204, value);
+							if (!stakeCurrency(p, 13204, value))
+								return;
 
 							int total = p.getDuel().count(13204);
 							if (total >= Integer.MAX_VALUE)
@@ -829,6 +829,39 @@ public class Duel extends ItemContainer {
 		accepted = true;
 		targetDuel.updateState();
 		updateState();
+	}
+
+	/**
+	 * The stake screen's coin / platinum token buttons and their Enter-amount boxes. Only on the stake screen (the boxes
+	 * could be answered mid-fight or after the duel), and only what really left one side reaches the other: the old
+	 * code added to the stake before an unchecked inventory remove, and paid back without checking the stake held it.
+	 */
+	private static boolean stakeCurrency(Player p, int id, int amount) {
+		Duel duel = p.getDuel();
+		if (duel.stage != 2 || duel.targetDuel == null || amount <= 0)
+			return false;
+		if (p.getGameMode().isIronMan() || duel.targetDuel.player.getGameMode().isIronMan())
+			return false;
+		int removed = p.getInventory().remove(id, amount);
+		if (removed <= 0)
+			return false;
+		int added = Math.max(0, duel.add(id, removed));
+		if (added < removed)
+			p.getInventory().add(id, removed - added);
+		return added > 0;
+	}
+
+	private static boolean unstakeCurrency(Player p, int id, int amount) {
+		Duel duel = p.getDuel();
+		if (duel.stage != 2 || duel.targetDuel == null || amount <= 0)
+			return false;
+		int removed = duel.remove(id, amount);
+		if (removed <= 0)
+			return false;
+		int added = Math.max(0, p.getInventory().add(id, removed));
+		if (added < removed)
+			duel.add(id, removed - added);
+		return added > 0;
 	}
 
 	private void offer(Item item, int amount) {

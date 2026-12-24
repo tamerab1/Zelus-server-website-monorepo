@@ -317,6 +317,9 @@ public class ItemUpgradeInterface {
 					amount = maxEnhancers - getEnhancersInPerkAttachment();
 				}
 			}
+			// the clamps above go negative once less is held than is already added: that cut the recipe below its cost
+			if (amount <= 0)
+				return;
 			for (Item ing : itemsInPerkAttachment) {
 				if (ing.getId() == item.getId()) {
 					ing.setAmount(ing.getAmount() + amount);

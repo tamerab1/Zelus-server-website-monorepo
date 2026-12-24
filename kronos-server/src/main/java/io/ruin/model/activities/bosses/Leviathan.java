@@ -1,7 +1,10 @@
 package io.ruin.model.activities.bosses;
 
 import io.ruin.api.utils.Random;
+import io.ruin.cache.Color;
 import io.ruin.model.World;
+import io.ruin.model.activities.ActivityTimer;
+import io.ruin.model.combat.AttackStyle;
 import io.ruin.model.combat.Hit;
 import io.ruin.model.entity.Entity;
 import io.ruin.model.entity.npc.NPCCombat;
@@ -14,19 +17,50 @@ import io.ruin.model.map.Projectile;
 import io.ruin.model.map.Tile;
 import io.ruin.model.map.object.GameObject;
 import io.ruin.model.skills.prayer.Prayer;
+import io.ruin.utility.Misc;
 import io.ruin.utility.TickDelay;
 
 import java.util.*;
 
+/**
+ * The Leviathan (post-quest), OSRS numbers on Karn's HP pool.
+ * <p>
+ * Volleys of orbs (magic 32, ranged 24, melee 50, each fully blocked by its protection prayer) that speed up through
+ * seven stages: 3-tick M/R, 2-tick M/R, 2-tick all, 1-tick M/R, 1-tick all, then all styles with faster projectiles
+ * (2 ticks, then 1 tick to react). Each volley ends in a roar (up to 7) and a debris set that lands on the player's
+ * tile (25 if you don't move) and stays for the fight. Bite (50, prayer blocks) when adjacent. Specials alternate
+ * (random first): Lightning Barrage (35 conal spews + orbs, up to 20) and Smoke Blast (10 boulders one a tick, 25 and
+ * a shove each, then an explosion of up to 60 unless you stand directly behind a boulder); he takes 33% less damage
+ * during them. Below 20% he enrages: magic/ranged orbs every 2 ticks.
+ * <p>
+ * Not implemented: the shadow-spell stun / weak-point and the abyssal pathfinder. Specials therefore start on HP
+ * (the existing thresholds, as a share of max HP) instead of on a stun.
+ */
 public class Leviathan extends NPCCombat {
 
-	Projectile meleeOrb = new Projectile(2488, 137, 25, 30, 56, 10, 15, 220);
-	Projectile rangeOrb = new Projectile(2487, 137, 25, 30, 56, 10, 15, 220);
-	Projectile mageOrb = new Projectile(2489, 137, 25, 30, 56, 10, 15, 220);
-	private final int ROAR_ANIM = 10282;
+	private static final int BITE_MAX = 50, MELEE_ORB_MAX = 50, RANGED_ORB_MAX = 24, MAGIC_ORB_MAX = 32, ROAR_MAX = 7,
+		DEBRIS_MAX = 25, SMOKE_BOULDER_MAX = 25, SMOKE_EXPLOSION_MAX = 60, LIGHTNING_MAX = 20;
+	private static final int DEBRIS_ID = 47590, ROAR_ANIM = 10282;
+	private static final double ENRAGE_BELOW = 0.20;
+	/** existing special thresholds (2500 and 1300 of the old 2500 pool), kept as a share of max HP */
+	private static final double FIRST_SPECIAL_BELOW = 1.0, SECOND_SPECIAL_BELOW = 0.52;
+
+	/** per volley stage (1-7): ticks between orbs, styles in use, orbs in the volley, orb flight speed (0 normal) */
+	private static final int[] STAGE_DELAY = { 3, 2, 2, 1, 1, 1, 1 };
+	private static final int[] STAGE_STYLES = { 2, 2, 3, 2, 3, 3, 3 };
+	private static final int[] STAGE_COUNT = { 6, 8, 8, 12, 12, 12, 12 };
+	private static final int[] STAGE_SPEED = { 0, 0, 0, 0, 0, 1, 2 };
+
+	private final Projectile[][] orbs = {
+		{ new Projectile(2489, 137, 25, 30, 56, 10, 15, 220), new Projectile(2489, 137, 25, 30, 36, 6, 15, 220), new Projectile(2489, 137, 25, 20, 20, 4, 15, 220) },
+		{ new Projectile(2487, 137, 25, 30, 56, 10, 15, 220), new Projectile(2487, 137, 25, 30, 36, 6, 15, 220), new Projectile(2487, 137, 25, 20, 20, 4, 15, 220) },
+		{ new Projectile(2488, 137, 25, 30, 56, 10, 15, 220), new Projectile(2488, 137, 25, 30, 36, 6, 15, 220), new Projectile(2488, 137, 25, 20, 20, 4, 15, 220) },
+	};
+
 	public int rallyTickDelay = 3;
 	public int totalRallyStyles = 2;
 	public int rallyCount = 6;
+	/** the volley stage, 1-7 */
 	public int order = 1;
 	TickDelay meleeAttackDelay = new TickDelay();
 
@@ -47,14 +81,24 @@ public class Leviathan extends NPCCombat {
 
 	public boolean damagedPlayer = false;
 
+	private boolean timerStarted = false;
+	private boolean enraged = false;
+	private Boolean nextSpecialLightning = null;
+	/** bumped on every respawn so a pending event from the previous fight never fires into the next one */
+	private int fightId = 0;
+
+	List<GameObject> rocks = new ArrayList<>();
+
 	@Override
 	public void init() {
-		npc.hitListener = new HitListener().preDefend(this::preDefend).postDefend(this::postDefend)
-				.postDamage(this::postDamage);
-		npc.deathEndListener = (entity, killer, killHit) -> {
-			for (GameObject rock : rocks) {
-				rock.remove();
-			}
+		npc.hitListener = new HitListener().postDefend(this::postDefend).postDamage(this::postDamage);
+		npc.deathEndListener = (entity, killer, killHit) -> clearDebris();
+		npc.respawnListener = n -> {
+			fightId++;
+			clearDebris();
+			timerStarted = false;
+			enraged = false;
+			nextSpecialLightning = null;
 		};
 		BOSS_AREA = new Bounds[] {
 				new Bounds(new Position(npc.getPosition().getRegion().baseX + 24, npc.getPosition().getRegion().baseY + 26, 0),
@@ -94,23 +138,30 @@ public class Leviathan extends NPCCombat {
 
 	}
 
-	private void postDamage(Hit hit) {
-		if (hit.attackStyle != null && hit.attackStyle.isRanged()) {
-			if (hit.attacker != null && hit.attacker.isPlayer()) {
+	/** Removes every debris boulder; also called by the map handler when the instance closes mid-fight. */
+	public void clearDebris() {
+		rocks.forEach(GameObject::remove);
+		rocks.clear();
+	}
 
-			}
-		} else
+	private void postDamage(Hit hit) {
+		if (hit.attackStyle == null || !hit.attackStyle.isRanged())
 			unconventionalFailed = true;
 	}
 
 	private void postDefend(Hit hit) {
-
+		if (inSpecial && hit.damage > 0)
+			hit.damage = (int) (hit.damage * 0.67); // OSRS: 33% less damage taken during a special
 	}
 
-	private void preDefend(Hit hit) {
-		if (inSpecial) {
-			hit.boostDefence(1.33);
-		}
+	private double hpRatio() {
+		return npc.getMaxHp() <= 0 ? 0 : (double) npc.getHp() / npc.getMaxHp();
+	}
+
+	/** true when the fight this event belongs to is over, or its player has gone */
+	private boolean aborted(int id, Player player) {
+		return id != fightId || npc.getHp() < 1 || isDead() || npc.isRemoved() || player.getCombat().isDead()
+			|| player.getHeight() != npc.getHeight() || !player.getPosition().isWithinDistance(npc.getPosition(), 32);
 	}
 
 	@Override
@@ -120,356 +171,348 @@ public class Leviathan extends NPCCombat {
 
 	@Override
 	public boolean attack() {
+		if (target == null || target.player == null)
+			return false;
+		Player player = target.player;
+		if (!timerStarted) {
+			timerStarted = true;
+			player.leviathanTimer = new ActivityTimer();
+		}
 		if (inSpecial)
 			return true;
-		if (withinDistance(2) && meleeAttackDelay.finished()) {
-			bite();
+		if (adjacent(player) && meleeAttackDelay.finished() && Random.get(3) == 0) {
+			bite(player);
+			return true;
 		}
 		if (inRally)
 			return true;
-
-		sendOrbRally();
+		if (!enraged && hpRatio() < ENRAGE_BELOW) {
+			enraged = true;
+			for (Player p : npc.getPosition().getRegion().players)
+				p.sendMessage(Color.RED.wrap("The Leviathan becomes enraged!"));
+			roarRockFall(player, false);
+			return true;
+		}
+		sendOrbRally(player);
 		return true;
 	}
 
-	private void bite() {
+	private boolean adjacent(Player player) {
+		Position closest = Misc.getClosestPosition(npc, player);
+		return player.getHeight() == npc.getHeight()
+			&& Math.max(Math.abs(closest.getX() - player.getAbsX()), Math.abs(closest.getY() - player.getAbsY())) == 1;
+	}
+
+	private void bite(Player player) {
 		meleeAttackDelay.delay(4);
 		npc.animate(10284);
-		if (target.player.getPrayer().isActive(Prayer.PROTECT_FROM_MELEE)) {
-			target.hit(new Hit().fixedDamage(0));
-		} else {
-			target.hit(new Hit().randDamage(25, 40));
-			damagedPlayer = true;
-		}
+		Hit hit = new Hit(npc, AttackStyle.CRUSH).randDamage(BITE_MAX).ignoreDefence();
+		hit.postDamage(t -> {
+			if (hit.damage > 0)
+				damagedPlayer = true;
+		});
+		player.hit(hit);
 	}
 
 	@Override
 	public void process() {
-		if (npc.getHp() < 1) {
-			rocks.forEach(GameObject::remove);
-		}
 		if (target != null && target.isPlayer()) {
 			if (target.player.getHp() > 25)
 				unconventionalFailed = true;
 		}
 	}
 
-	Projectile rockThrowProjectile = new Projectile(2472, 187, 0, 30, 56, 13, 33, 220);
-	List<GameObject> rocks = new ArrayList<>();
+	/* ------------------------------------------------------------------ volleys */
 
-	private void rockSpecial() {
+	private void applyStage() {
+		int i = Math.max(1, Math.min(7, order)) - 1;
+		rallyTickDelay = STAGE_DELAY[i];
+		totalRallyStyles = STAGE_STYLES[i];
+		rallyCount = STAGE_COUNT[i];
+	}
+
+	private void sendOrbRally(Player player) {
+		if (inSpecial || inRally)
+			return;
+		inRally = true;
+		int id = fightId;
+		int delay, styles, count, speed;
+		if (enraged) { // OSRS: magic and ranged orbs every 2 ticks
+			delay = 2;
+			styles = 2;
+			count = 8;
+			speed = 0;
+		} else {
+			applyStage();
+			delay = rallyTickDelay;
+			styles = totalRallyStyles;
+			count = rallyCount;
+			speed = STAGE_SPEED[Math.max(1, Math.min(7, order)) - 1];
+		}
+		npc.addEvent(e -> {
+			for (int i = 0; i < count; i++) {
+				e.delay(delay);
+				if (aborted(id, player)) {
+					inRally = false;
+					return;
+				}
+				sendOrb(player, Random.get(1, styles), speed);
+			}
+			e.delay(3);
+			if (aborted(id, player)) {
+				inRally = false;
+				return;
+			}
+			roarRockFall(player, true);
+		});
+	}
+
+	/** @param style 1 magic, 2 ranged, 3 melee */
+	private void sendOrb(Player player, int style, int speed) {
+		int id = fightId;
+		npc.animate(10281);
+		npc.graphics(style == 1 ? 2483 : style == 2 ? 2484 : 2485, 0, 0);
+		int duration = orbs[style - 1][speed].send(npc, player);
+		npc.addEvent(e -> {
+			e.delay(World.getTicks(duration) + 1);
+			if (aborted(id, player))
+				return;
+			AttackStyle attackStyle = style == 1 ? AttackStyle.MAGIC : style == 2 ? AttackStyle.RANGED : AttackStyle.CRUSH;
+			int max = style == 1 ? MAGIC_ORB_MAX : style == 2 ? RANGED_ORB_MAX : MELEE_ORB_MAX;
+			Hit hit = new Hit(npc, attackStyle).randDamage(max).ignoreDefence();
+			hit.postDamage(t -> {
+				if (hit.damage > 0)
+					damagedPlayer = true;
+			});
+			player.hit(hit);
+		});
+	}
+
+	/** The roar after a volley: chip damage and a debris set that stays for the fight. */
+	private void roarRockFall(Player player, boolean advanceStage) {
+		inRally = true;
+		int id = fightId;
+		npc.animate(ROAR_ANIM);
+		player.hit(new Hit(npc).randDamage(ROAR_MAX).ignoreDefence().ignorePrayer());
+		if (advanceStage && order < 7)
+			order++;
+		List<Position> rockSpawnPositions = new ArrayList<>();
+		for (int i = 0; i < 13; i++) {
+			Position randomPos = BOSS_AREA[Random.get(BOSS_AREA.length - 1)].randomPosition();
+			World.sendGraphics(2480, 0, 0, randomPos);
+			rockSpawnPositions.add(randomPos);
+		}
+		npc.addEvent(e -> {
+			e.delay(2);
+			if (aborted(id, player)) {
+				inRally = false;
+				return;
+			}
+			for (Position position : rockSpawnPositions)
+				dropDebris(position, player, DEBRIS_MAX);
+			Position targetPosition = player.getPosition().copy();
+			World.sendGraphics(2480, 0, 0, targetPosition);
+			e.delay(2);
+			if (aborted(id, player)) {
+				inRally = false;
+				return;
+			}
+			dropDebris(targetPosition, player, DEBRIS_MAX);
+			e.delay(2);
+			inRally = false;
+			if (aborted(id, player) || enraged)
+				return;
+			double r = hpRatio();
+			if ((specialsDone == 0 && r < FIRST_SPECIAL_BELOW) || (specialsDone == 1 && r < SECOND_SPECIAL_BELOW)) {
+				specialsDone++;
+				if (nextSpecialLightning == null)
+					nextSpecialLightning = Random.get(1) == 0;
+				if (nextSpecialLightning)
+					lightningSpecial(player);
+				else
+					rockSpecial(player);
+				nextSpecialLightning = !nextSpecialLightning;
+			}
+		});
+	}
+
+	private boolean hasRock(Position position) {
+		for (GameObject rock : rocks)
+			if (!rock.isRemoved() && rock.getPosition().equals(position))
+				return true;
+		return false;
+	}
+
+	private void dropDebris(Position position, Player player, int max) {
+		if (player.getPosition().equals(position)) {
+			player.hit(new Hit(npc).randDamage(max).ignoreDefence().ignorePrayer());
+			damagedPlayer = true;
+		}
+		if (!hasRock(position))
+			rocks.add(new GameObject(DEBRIS_ID, position.getX(), position.getY(), position.getZ(), 10, 0).spawn());
+	}
+
+	/* ------------------------------------------------------------------ smoke blast */
+
+	Projectile rockThrowProjectile = new Projectile(2472, 187, 0, 30, 56, 13, 33, 220);
+
+	private void rockSpecial(Player player) {
 		if (inSpecial)
 			return;
 		inSpecial = true;
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			for (int i = 0; i < 6; i++) {
-				if (target == null)
-					break;
-				Position targetPos = target.getPosition().copy();
+		int id = fightId;
+		for (Player p : npc.getPosition().getRegion().players)
+			p.sendMessage(Color.RED.wrap("The Leviathan begins to spit out debris...."));
+		npc.addEvent(e -> {
+			int lastLanding = 0;
+			for (int i = 0; i < 10; i++) {
+				if (aborted(id, player)) {
+					inSpecial = false;
+					return;
+				}
+				Position targetPos = player.getPosition().copy();
 				npc.animate(10288);
-				int delay = rockThrowProjectile.send(npc, targetPos);
-				e.delay(World.getTicks(delay) + 1);
-				if (target.getPosition().regionId() != npc.getPosition().regionId())
-					return;
-				if (target.getPosition().distance(targetPos) < 1) {
-					target.hit(new Hit().randDamage(25, 40));
-					damagedPlayer = true;
-				}
-				if (target.getPosition().regionId() != npc.getPosition().regionId())
-					return;
-				GameObject rock = new GameObject(47590, targetPos.getX(), targetPos.getY(), targetPos.getZ(), 10, 0).spawn();
-				rocks.add(rock);
-				e.delay(2);
+				int flight = World.getTicks(rockThrowProjectile.send(npc, targetPos)) + 1;
+				lastLanding = flight;
+				npc.addEvent(land -> {
+					land.delay(flight);
+					if (aborted(id, player))
+						return;
+					if (player.getPosition().equals(targetPos)) {
+						player.hit(new Hit(npc).randDamage(SMOKE_BOULDER_MAX).ignoreDefence().ignorePrayer());
+						damagedPlayer = true;
+						shove(player);
+					}
+					if (!hasRock(targetPos))
+						rocks.add(new GameObject(DEBRIS_ID, targetPos.getX(), targetPos.getY(), targetPos.getZ(), 10, 0).spawn());
+				});
+				e.delay(1);
 			}
-			e.delay(15);
-			List<Position> impactPositions = new ArrayList<>();
-			List<Position> safePositions = getSafeTiles();
-			for (Bounds bounds : BOSS_AREA) {
-				for (Position position : bounds.getAllPositions()) {
-					if (safePositions.contains(position))
-						continue;
-					impactPositions.add(position);
-				}
+			e.delay(lastLanding + 5);
+			if (aborted(id, player)) {
+				inSpecial = false;
+				return;
 			}
-			for (Position pos : impactPositions) {
-				World.sendGraphics(1243, 0, 0, pos);
-				if (target != null && target.getPosition().distance(pos) < 1) {
-					target.hit(new Hit().randDamage(25, 40));
-					damagedPlayer = true;
-				}
+			for (Bounds bounds : BOSS_AREA)
+				for (Position pos : bounds.getAllPositions())
+					World.sendGraphics(1243, 0, 0, pos);
+			if (!behindBoulder(player)) {
+				player.hit(new Hit(npc).randDamage(SMOKE_EXPLOSION_MAX).ignoreDefence().ignorePrayer());
+				damagedPlayer = true;
 			}
 			inSpecial = false;
 		});
 	}
 
-	List<Position> getSafeTiles() {
-		List<Position> safeTiles = new ArrayList<>();
-		for (GameObject rock : rocks) {
-			Position rockPos = rock.getPosition();
-			Direction directionToBoss = Direction.getDirection(rockPos, npc.getPosition());
-			Position safeTile = switch (directionToBoss) {
-				case NORTH -> new Position(rockPos.getX(), rockPos.getY() + 1, rockPos.getZ());
-				case SOUTH -> new Position(rockPos.getX(), rockPos.getY() - 1, rockPos.getZ());
-				case EAST -> new Position(rockPos.getX() + 1, rockPos.getY(), rockPos.getZ());
-				case WEST -> new Position(rockPos.getX() - 1, rockPos.getY(), rockPos.getZ());
-				case NORTH_EAST -> new Position(rockPos.getX() + 1, rockPos.getY() + 1, rockPos.getZ());
-				case NORTH_WEST -> new Position(rockPos.getX() - 1, rockPos.getY() + 1, rockPos.getZ());
-				case SOUTH_EAST -> new Position(rockPos.getX() + 1, rockPos.getY() - 1, rockPos.getZ());
-				case SOUTH_WEST -> new Position(rockPos.getX() - 1, rockPos.getY() - 1, rockPos.getZ());
-			};
+	/** OSRS smoke blast: safe only directly behind a boulder, i.e. with one between you and him */
+	private boolean behindBoulder(Player player) {
+		int size = npc.getSize();
+		Position centre = npc.getPosition().translated(size / 2, size / 2);
+		Direction toBoss = Direction.getDirection(player.getPosition(), centre);
+		return hasRock(player.getPosition().translated(toBoss.deltaX, toBoss.deltaY));
+	}
 
-			safeTiles.add(safeTile);
+	/** pushed to a random open tile of the 3x3 around the player */
+	private void shove(Player player) {
+		List<Position> options = new ArrayList<>();
+		Position p = player.getPosition();
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dy = -1; dy <= 1; dy++) {
+				if (dx == 0 && dy == 0)
+					continue;
+				Position o = p.translated(dx, dy);
+				if (!hasClipping(o.getX(), o.getY()) && !hasRock(o))
+					options.add(o);
+			}
 		}
-		return safeTiles;
+		if (!options.isEmpty()) {
+			Position o = Random.get(options);
+			player.getMovement().teleport(o.getX(), o.getY(), o.getZ());
+		}
 	}
 
-	private void roarRockFall() {
-		World.startEvent(e -> {
-			if (target == null) {
-				return;
-			}
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			target.hit(new Hit(npc).randDamage(5, 11));
-			npc.animate(ROAR_ANIM);
-			if (order < 5)
-				order++;
-			switch (order) {
-				case 2:
-					rallyTickDelay = 2;
-					rallyCount = 8;
-					break;
-				case 3:
-					totalRallyStyles = 3;
-					break;
-				case 4:
-					rallyTickDelay = 1;
-					totalRallyStyles = 2;
-					rallyCount = 12;
-					break;
-				case 5:
-					rallyTickDelay = 1;
-					totalRallyStyles = 3;
-					rallyCount = 12;
-					break;
-			}
-			List<Position> rockSpawnPositions = new ArrayList<>();
-			for (int i = 0; i < 13; i++) {
-				Position randomPos = BOSS_AREA[Random.get(BOSS_AREA.length - 1)].randomPosition();
-				World.sendGraphics(2480, 0, 0, randomPos);
-				rockSpawnPositions.add(randomPos);
-			}
-			e.delay(2);
-			for (Position position : rockSpawnPositions) {
-				GameObject rock = new GameObject(47590, position.getX(), position.getY(), position.getZ(), 10, 0).spawn();
-				rocks.add(rock);
-				if (target.getPosition().distance(position) < 1) {
-					target.hit(new Hit().randDamage(25, 40));
-					damagedPlayer = true;
-				}
-			}
-			Position targetPosition = target.getPosition().copy();
-			World.sendGraphics(2480, 0, 0, targetPosition);
-			e.delay(2);
-			if (target.getPosition().distance(targetPosition) < 1) {
-				target.hit(new Hit().randDamage(25, 40));
-				damagedPlayer = true;
-			}
-			if (target.getPosition().regionId() != npc.getPosition().regionId())
-				return;
-			GameObject rock = new GameObject(47590, targetPosition.getX(), targetPosition.getY(), targetPosition.getZ(), 10,
-					0).spawn();
-			rocks.add(rock);
-			e.delay(2);
-			inRally = false;
-			if (npc.getHp() < 2500 && specialsDone == 0) {
-				int random = Random.get(1, 2);
-				switch (random) {
-					case 1:
-						rockSpecial();
-						break;
-					case 2:
-						lightningSpecial();
-						break;
-				}
-				specialsDone++;
-			}
-			if (npc.getHp() < 1300 && specialsDone == 1) {
-				int random = Random.get(1, 2);
-				switch (random) {
-					case 1:
-						rockSpecial();
-						break;
-					case 2:
-						lightningSpecial();
-						break;
-				}
-				specialsDone++;
-			}
-		});
-	}
-
-	int rallysSinceSpecial = 0;
-
-	private void sendOrbRally() {
-		if (inSpecial || inRally)
-			return;
-		inRally = true;
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			for (int i = 0; i < rallyCount; i++) {
-				e.delay(3);
-				sendRandomOrb();
-				int finalIndex = rallyCount - 1;
-				if (i == finalIndex) {
-					e.delay(3);
-					roarRockFall();
-				}
-			}
-		});
-	}
-
-	private void sendMeleeOrb() {
-		if (target == null)
-			return;
-		npc.graphics(2485, 0, 0);
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			int delay = meleeOrb.send(npc, target);
-			e.delay(World.getTicks(delay) + 1);
-			if (target != null) {
-				if (target.player.getPrayer().isActive(Prayer.PROTECT_FROM_MELEE)) {
-					target.hit(new Hit().fixedDamage(0));
-				} else {
-					target.hit(new Hit().randDamage(25, 40));
-					damagedPlayer = true;
-				}
-			}
-		});
-	}
+	/* ------------------------------------------------------------------ lightning barrage */
 
 	Projectile lightningBallProjectile = new Projectile(2506, 137, 0, 30, 56, 10, 15, 220);
 
-	private void sendLightningBall(Position randomPos) {
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			Player target;
-			int delay = lightningBallProjectile.send(npc, randomPos);
+	private void sendLightningBall(Position randomPos, Player player) {
+		int id = fightId;
+		int delay = lightningBallProjectile.send(npc, randomPos);
+		npc.addEvent(e -> {
 			e.delay(World.getTicks(delay) + 1);
 			World.sendGraphics(2504, 0, 0, randomPos);
-			if (npc.getPosition().getRegion().players.isEmpty())
+			if (aborted(id, player))
 				return;
-			target = npc.getPosition().getRegion().players.get(0);
-			if (target.getPosition().distance(randomPos) < 1) {
+			if (player.getPosition().equals(randomPos)) {
 				damagedPlayer = true;
-				target.hit(new Hit().randDamage(15, 20));
+				player.hit(new Hit(npc).randDamage(LIGHTNING_MAX).ignoreDefence().ignorePrayer());
 			}
 		});
 	}
 
-	private Position getTileInFront() {
-		int npcX = npc.getPosition().getX();
-		int npcY = npc.getPosition().getY();
-		int direction = npc.getDirection(); // Assuming NPC's direction is stored as degrees (0-360)
-
-		// Calculate the offset based on the direction
-		int offsetX = (int) Math.round(Math.sin(Math.toRadians(direction)));
-		int offsetY = (int) Math.round(Math.cos(Math.toRadians(direction)));
-
-		// Add the offset to the NPC's current tile coordinates
-		int newX = npcX + offsetX;
-		int newY = npcY + offsetY;
-
-		// Return the position of the tile in front of the NPC
-		return new Position(newX, newY, npc.getPosition().getZ());
-	}
-
-	private List<Position> getTriangleFormationInFront(int length, int width) {
-		List<Position> positions = new ArrayList<>();
-		Position frontTile = getTileInFront();
-		// System.out.println("Front tile: " + frontTile);
-
-		// Calculate the offsets based on the NPC's direction
-		int offsetX = (int) Math.round(Math.sin(Math.toRadians(npc.getDirection())));
-		int offsetY = (int) Math.round(Math.cos(Math.toRadians(npc.getDirection())));
-
-		// Calculate positions for the triangle based on the front tile and offsets
-		for (int i = 0; i < width; i++) {
-			for (int j = 0; j < length; j++) {
-				int x = frontTile.getX() + offsetX * (length - j) + offsetY * (width / 2 - i);
-				int y = frontTile.getY() + offsetY * (length - j) - offsetX * (width / 2 - i);
-				positions.add(new Position(x, y, frontTile.getZ()));
-			}
-		}
-		return positions;
-	}
-
-	private void lightningSpecial() {
+	private void lightningSpecial(Player player) {
 		if (inSpecial)
 			return;
-		// System.out.println("lightning started but in rally? " + inRally);
 		inSpecial = true;
-		World.startEvent(e -> {
+		int id = fightId;
+		for (Player p : npc.getPosition().getRegion().players)
+			p.sendMessage(Color.RED.wrap("The Leviathan charges up a lightning attack..."));
+		npc.addEvent(e -> {
 			npc.animate(10285);
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
 			e.delay(1);
 			npc.animate(10286);
-			for (int i = 0; i < 17; i++) {
+			for (int i = 0; i < 35; i++) {
+				if (aborted(id, player)) {
+					inSpecial = false;
+					return;
+				}
 				int lightningBallsSent = 0;
-				while (lightningBallsSent < 8) {
+				int attempts = 0;
+				while (lightningBallsSent < 8 && attempts++ < 64) {
 					Position randomPos = BOSS_AREA[Random.get(BOSS_AREA.length - 1)].randomPosition();
 					if (randomPos.distance(npc.getPosition()) < 2)
 						continue;
-					sendLightningBall(randomPos);
+					sendLightningBall(randomPos, player);
 					lightningBallsSent++;
 				}
-				if (npc.getPosition().getRegion().players.isEmpty())
-					return;
-				target = npc.getPosition().getRegion().players.getFirst();
-				if (target == null) {
-					continue;
-				}
-				npc.face(target);
-				// Direction faceDir = Direction.getDirection(getLightningStartPosition(target),
-				// target.getPosition());
+				npc.face(player);
 				List<Position> lightningPositions = new ArrayList<>();
-				// System.out.println("face dir: " + faceDir);
-
-				if (target.getPosition().inBounds(eastBounds)) {
-					lightningPositions = getEastLightningPositions(target);
-				} else if (target.getPosition().inBounds(westBounds)) {
-					lightningPositions = getWestLightningPositions(target);
-				} else if (target.getPosition().inBounds(southBounds)) {
-					lightningPositions = getSouthLightningPositions(target);
-				} else if (target.getPosition().inBounds(northBounds)) {
-					lightningPositions = getNorthLightningPositions(target);
-				} else if (target.getPosition().inBounds(northEastBounds)) {
-					lightningPositions = getNorthEastLightningPositions(target);
-				} else if (target.getPosition().inBounds(northWestBounds)) {
-					lightningPositions = getNorthWestLightningPositions(target);
-				} else if (target.getPosition().inBounds(southEastBounds)) {
-					lightningPositions = getSouthEastLightningPositions(target);
-				} else if (target.getPosition().inBounds(southWestBounds)) {
-					lightningPositions = getSouthWestLightningPositions(target);
+				Position pp = player.getPosition();
+				if (pp.inBounds(eastBounds)) {
+					lightningPositions = getEastLightningPositions(player);
+				} else if (pp.inBounds(westBounds)) {
+					lightningPositions = getWestLightningPositions(player);
+				} else if (pp.inBounds(southBounds)) {
+					lightningPositions = getSouthLightningPositions(player);
+				} else if (pp.inBounds(northBounds)) {
+					lightningPositions = getNorthLightningPositions(player);
+				} else if (pp.inBounds(northEastBounds)) {
+					lightningPositions = getNorthEastLightningPositions(player);
+				} else if (pp.inBounds(northWestBounds)) {
+					lightningPositions = getNorthWestLightningPositions(player);
+				} else if (pp.inBounds(southEastBounds)) {
+					lightningPositions = getSouthEastLightningPositions(player);
+				} else if (pp.inBounds(southWestBounds)) {
+					lightningPositions = getSouthWestLightningPositions(player);
 				}
-
-				int rotations = 0;
 				e.delay(2);
+				if (aborted(id, player)) {
+					inSpecial = false;
+					return;
+				}
+				int rotations = 0;
+				boolean struck = false;
 				for (Position pos : lightningPositions) {
 					rotations++;
 					World.sendGraphics(2503, 0, rotations, pos);
-					if (target == null) {
-						continue;
-					}
-					if (target.getPosition().distance(pos) < 1) {
+					if (!struck && player.getPosition().equals(pos)) {
+						struck = true;
 						damagedPlayer = true;
-						target.hit(new Hit().randDamage(17, 25));
+						player.hit(new Hit(npc).randDamage(LIGHTNING_MAX).ignoreDefence().ignorePrayer());
 					}
-				}
-				if (i == 16) {
-					inSpecial = false;
 				}
 			}
+			inSpecial = false;
 		});
 	}
 
@@ -814,56 +857,5 @@ public class Leviathan extends NPCCombat {
 		positions.add(new Position(npc.getPosition().getRegion().baseX + 37, npc.getPosition().getRegion().baseY + 33, 0));
 		positions.add(new Position(npc.getPosition().getRegion().baseX + 37, npc.getPosition().getRegion().baseY + 34, 0));
 		return positions;
-	}
-
-	private void sendRangeOrb() {
-		if (target == null)
-			return;
-		npc.graphics(2484, 0, 0);
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			int delay = rangeOrb.send(npc, target);
-			e.delay(World.getTicks(delay) + 1);
-			if (target != null) {
-				if (target.player.getPrayer().isActive(Prayer.PROTECT_FROM_MISSILES)) {
-					target.hit(new Hit().fixedDamage(0));
-				} else {
-					damagedPlayer = true;
-					target.hit(new Hit().randDamage(25, 40));
-				}
-			}
-		});
-	}
-
-	private void sendMageOrb() {
-		if (target == null)
-			return;
-		npc.graphics(2483, 0, 0);
-		World.startEvent(e -> {
-			e.setCancelCondition(() -> npc.getHp() < 1 || targetIsNotInBossRegion());
-			if (target != null) {
-				int delay = mageOrb.send(npc, target);
-				e.delay(World.getTicks(delay) + 1);
-				if (target == null)
-					return;
-
-				if (target.player.getPrayer().isActive(Prayer.PROTECT_FROM_MAGIC)) {
-					target.hit(new Hit().fixedDamage(0));
-				} else {
-					damagedPlayer = true;
-					target.hit(new Hit().randDamage(25, 40));
-				}
-			}
-		});
-	}
-
-	private void sendRandomOrb() {
-		npc.animate(10281);
-		int orb = Random.get(1, totalRallyStyles);
-		switch (orb) {
-			case 3 -> sendMeleeOrb();
-			case 2 -> sendRangeOrb();
-			case 1 -> sendMageOrb();
-		}
 	}
 }

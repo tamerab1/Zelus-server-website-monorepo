@@ -13,6 +13,7 @@ import yama.npc.judgeofyama.JudgeOfYama;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Intermission {
 
@@ -24,11 +25,16 @@ public class Intermission {
 			e.delay(2);
 			List<Position> teleportPositions = getTeleportPositions(npc);
 			List<Position> judgeSpawnPositions = getJudgeSpawnPositions(npc);
-			for(int i = 0; i < npc.getPosition().getRegion().players.size(); i++) {
-				Player player = npc.getPosition().getRegion().players.get(i);
+			List<Player> players = new ArrayList<>(npc.getPosition().getRegion().players);
+			if (players.isEmpty()) {
+				// nobody left to fight the Judge; Yama's own empty-arena cleanup removes him
+				return;
+			}
+			for(int i = 0; i < Math.min(players.size(), teleportPositions.size()); i++) {
+				Player player = players.get(i);
 				player.getMovement().teleport(teleportPositions.get(i).x(), teleportPositions.get(i).y(), teleportPositions.get(i).z());
 				NPC judge = new NPC(14180).spawn(judgeSpawnPositions.get(i).x(), judgeSpawnPositions.get(i).y(), judgeSpawnPositions.get(i).z());
-				if(npc.getPosition().getRegion().players.size() > 1)
+				if(players.size() > 1)
 					YamaThrone.scaleNPC(judge);
 				judge.setHeadIcon(NPC.DefaultHeadIconIndex.RangeAndMelee);
 				player.getHealthHud().close();
@@ -38,14 +44,21 @@ public class Intermission {
 				judgeOfYama.setTargetName(player.getName());
 				player.getHealthHud().open(true, judge.getId(), judge.getMaxHp());
 			}
-			judges.getFirst().deathEndListener = (entity, killer, killHit) -> {
-				Yama yama = (Yama) npc.getCombat();
-				yama.endIntermission();
-				judges.forEach(NPC::remove);
-			};
+			AtomicBoolean ended = new AtomicBoolean();
+			for (NPC judge : judges) {
+				judge.deathEndListener = (entity, killer, killHit) -> {
+					if (!ended.compareAndSet(false, true))
+						return;
+					Yama yama = (Yama) npc.getCombat();
+					yama.endIntermission();
+					judges.forEach(NPC::remove);
+				};
+			}
 			if(judges.size() > 1) {
+				// shared HP: mirror only real (attacker) hits, the mirrored hit has none so it doesn't bounce back
 				judges.get(0).hitListener = new HitListener().postDamage((hit) -> {
-					judges.get(1).hit(new Hit().fixedDamage(hit.damage));
+					if (hit.attacker != null && hit.damage > 0)
+						judges.get(1).hit(new Hit().fixedDamage(hit.damage));
 					if (hit.attacker != null && hit.attacker.isPlayer()) {
 						if(!hit.attacker.player.getHealthHud().isOpened())
 							hit.attacker.player.getHealthHud().open(true, judges.get(0).getId(), judges.get(0).getMaxHp());
@@ -56,7 +69,8 @@ public class Intermission {
 					judgeOfYama.preDamage(hit);
 				});
 				judges.get(1).hitListener = new HitListener().postDamage((hit) -> {
-					judges.get(0).hit(new Hit().fixedDamage(hit.damage));
+					if (hit.attacker != null && hit.damage > 0)
+						judges.get(0).hit(new Hit().fixedDamage(hit.damage));
 					if (hit.attacker != null && hit.attacker.isPlayer()) {
 						if(!hit.attacker.player.getHealthHud().isOpened())
 							hit.attacker.player.getHealthHud().open(true, judges.get(1).getId(), judges.get(1).getMaxHp());

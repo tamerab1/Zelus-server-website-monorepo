@@ -498,6 +498,9 @@ public class Bank extends ItemContainerG<BankItem> {
 	 * Withdrawing
 	 */
 	void withdraw(BankItem item, int amount) {
+		// a Withdraw-X box can be answered after the bank was closed (e.g. after a teleport): no banking from afar
+		if (!player.isVisibleInterface(Interface.BANK))
+			return;
 		int remaining = player.getInventory().getCapacityFor(item.getId());
 		if (asNote) {
 			if (amount >= Integer.MAX_VALUE)
@@ -841,6 +844,8 @@ public class Bank extends ItemContainerG<BankItem> {
 				set(item.getSlot(), null);
 				bankItem.setId(item.getId());
 				bankItem.setAmount(item.getAmount());
+				bankItem.putAttributes(item.copyOfAttributes()); // was dropped: a perked / charged item lost its attributes
+				bankItem.placehold = item.placehold;
 				sort();
 				return;
 			}

@@ -15,13 +15,11 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import mokhaiotl.combat.attacks.flows.AttackFlow;
-import mokhaiotl.combat.attacks.flows.impl.*;
 import mokhaiotl.combat.attacks.impl.ChargeBlastAttack;
 import mokhaiotl.loot.RewardGenerator;
 import mokhaiotl.npc.DoomOfMokhaiotl;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import static io.ruin.model.inter.handlers.EquipmentStats.MELEE_STRENGTH;
@@ -73,7 +71,15 @@ public class MokhaiotlCombat extends NPCCombat {
 	 * 3452 -> Some form of attack... magic?
 	 * 3453 -> puff of smoke, moving
 	 */
-	private final TickDelay shockwaveCooldown = new TickDelay();
+	public static final int NORMAL_ID = 14707;
+	public static final int SHIELDED_ID = 14708;
+	public static final int BURROWED_ID = 14709;
+	/** Set on the player once the Doom of their current delve is dead; required to descend or claim. */
+	public static final String CAN_DESCEND_KEY = "MOKHAIOTL_CAN_DESCEND";
+
+	private static final int BURROW_HOLE_ID = 57285;
+	private static final int CHARGE_TICKS = 25;
+	private static final int ACID_RANGE = 5;
 
 	@Getter
 	private final TickDelay shieldedPhaseTimer = new TickDelay();
@@ -87,31 +93,16 @@ public class MokhaiotlCombat extends NPCCombat {
 	@Getter @Setter
 	private boolean shielded = false;
 
+	@Setter
 	private Player targetedPlayer;
 
-	private final Map<Integer, AttackFlow> attackFlows = Map.of(
-		1, new DelveOneAttackFlow(),
-		2, new DelveTwoAttackFlow(),
-		3, new DelveThreeAttackFlow(),
-		4, new DelveFourAttackFlow(),
-		5, new DelveFiveAttackFlow(),
-		6, new DelveSixAttackFlow(),
-		7, new DelveSevenAttackFlow(),
-		8, new DelveEightAttackFlow()
-	);
-
-	private AttackFlow currentFlow;
+	private final AttackFlow attackFlow = new AttackFlow();
 
 	@Override
 	public void init() {
 		// setup the larger health bar
 		getNpc().hitsUpdate.hpbarId = 22;
-		// Delay the initial shockwave by 1 min
-		shockwaveCooldown.delay(100);
-		// setup and initialize the attack flow for this delveLevel
-		currentFlow = attackFlows.get(Math.min(8, getDoomOfMokhaiotl().getDelveLevel()));
-		if (currentFlow != null)
-			currentFlow.init();
+		attackFlow.init();
 		// load up hitListeners
 		getDoomOfMokhaiotl().hitListener = new HitListener()
 			.preDamage(this::preDamage)
@@ -122,47 +113,75 @@ public class MokhaiotlCombat extends NPCCombat {
 	public boolean attack() {
 		if (targetedPlayer == null && target != null && target.isPlayer())
 			targetedPlayer = target.player;
-		if (currentFlow != null) {
-			currentFlow.handleAttackFlow(target, this);
-			return true;
-		}
-		return false;
+		if (target == null || !target.isPlayer())
+			return false;
+		return attackFlow.handleAttackFlow(target.player, this);
+	}
+
+	/** OSRS attack speed: 6 ticks at delves 1-2, 5 at 3-6 and 4 from delve 7. */
+	private int getAttackSpeed() {
+		var delveLevel = getDoomOfMokhaiotl().getDelveLevel();
+		if (delveLevel <= 2)
+			return 6;
+		return delveLevel <= 6 ? 5 : 4;
+	}
+
+	/** Next-attack delay after a melee punish: 8 ticks at delves 1-2, 7 at 3-6 and 6 from delve 7. */
+	private int getPunishDelay() {
+		var delveLevel = getDoomOfMokhaiotl().getDelveLevel();
+		if (delveLevel <= 2)
+			return 8;
+		return delveLevel <= 6 ? 7 : 6;
+	}
+
+	@Override
+	protected void afterAttack() {
+		// the json attack_ticks is shared by every Doom instance, so the per-delve speed is applied here
+		updateLastAttack(getAttackSpeed());
 	}
 
 	public void resetBurrowed() {
-		getInfo().attack_ticks = 6;
 		getDoomOfMokhaiotl().animate(12410);
 		getDoomOfMokhaiotl().startEvent(event -> {
 			event.delay(3);
-			getDoomOfMokhaiotl().transform(14707);
+			getDoomOfMokhaiotl().transformDoom(NORMAL_ID);
+			setBurrowed(false);
+			attackFlow.onCarPhaseEnded();
 			// Remember to unlock!
 			getDoomOfMokhaiotl().unlock();
 		});
 	}
 
+	/**
+	 * Acid blood (delve 3+): 2-3 splats per hit (4 at delve 8+) in one random cardinal direction,
+	 * up to 5 tiles out from the Doom or under it.
+	 */
 	private void sprayAcidBlood(Player player) {
-		var projectileCount = Random.get(1, 2);
-		for (int i = 0; i < projectileCount; i++) {
-			var bossPos = getDoomOfMokhaiotl().getCentrePosition();
-			var offsetX = Random.get(-getDoomOfMokhaiotl().getSize(), getDoomOfMokhaiotl().getSize());
-			var offsetY = Random.get(-getDoomOfMokhaiotl().getSize(), getDoomOfMokhaiotl().getSize());
+		var delveLevel = getDoomOfMokhaiotl().getDelveLevel();
+		var splats = delveLevel >= 8 ? 4 : Random.get(2, 3);
+		var bounds = getDoomOfMokhaiotl().getBounds();
+		var direction = Random.get(3);
+		var bossPos = getDoomOfMokhaiotl().getCentrePosition();
+		for (int i = 0; i < splats; i++) {
+			var along = Random.get(bounds.swX, bounds.neX);
+			var across = Random.get(bounds.swY, bounds.neY);
+			var targetPosition = switch (direction) {
+				case 0 -> Position.of(along, Random.get(bounds.swY, bounds.neY + ACID_RANGE), bossPos.getZ());
+				case 1 -> Position.of(along, Random.get(bounds.swY - ACID_RANGE, bounds.neY), bossPos.getZ());
+				case 2 -> Position.of(Random.get(bounds.swX, bounds.neX + ACID_RANGE), across, bossPos.getZ());
+				default -> Position.of(Random.get(bounds.swX - ACID_RANGE, bounds.neX), across, bossPos.getZ());
+			};
 
-			if (offsetX < -1 || offsetX > 1 && offsetY < -1 || offsetY > 1) {
-				var targetPosition = Position.of(
-					bossPos.getX() + offsetX,
-					bossPos.getY() + offsetY,
-					bossPos.getZ()
-				);
-
-				var projectile = new Projectile(3445, 40, 0, 10, 30, 5, 0, 0);
-				var delay = projectile.send(getDoomOfMokhaiotl(), targetPosition);
-				World.startEvent(World.getTicks(delay), ignored -> {
-					World.sendGraphics(getAcidHitGraphic(), 0, 0, targetPosition);
-					var acidPool = GameObject.spawnUnclipped(getAcidObject(), targetPosition, 10, Random.get(0, 3));
-					if (Objects.nonNull(player.currentDynamicMap))
-						player.currentDynamicMap.addSpawnedObject(acidPool);
-				});
-			}
+			var projectile = new Projectile(3445, 40, 0, 10, 30, 5, 0, 0);
+			var delay = projectile.send(getDoomOfMokhaiotl(), targetPosition);
+			World.startEvent(World.getTicks(delay), ignored -> {
+				if (getNpc().isRemoved())
+					return;
+				World.sendGraphics(getAcidHitGraphic(), 0, 0, targetPosition);
+				var acidPool = GameObject.spawnUnclipped(getAcidObject(), targetPosition, 10, Random.get(0, 3));
+				if (Objects.nonNull(player.currentDynamicMap))
+					player.currentDynamicMap.addSpawnedObject(acidPool);
+			});
 		}
 	}
 
@@ -175,24 +194,24 @@ public class MokhaiotlCombat extends NPCCombat {
 	}
 
 	private void preDamage(Hit hit) {
-		// Charging/Shield Phase
-		if (getDoomOfMokhaiotl().getId() == 14708) {
-			// If it's not melee, block it
-			if (hit.attackStyle == AttackStyle.MAGIC ||
-				hit.attackStyle == AttackStyle.RANGED)
-				hit.block();
-			else {
-				getDoomOfMokhaiotl().animate(12410);
-				// Melee Punish
-				if (hit.attacker != null && hit.attacker.isPlayer()) {
-					var s = hit.attacker.player.getEquipment().bonuses[MELEE_STRENGTH];
-					var damage = (1.0 / 5.0) * s;
-					getNpc().hit((int) damage);
-				}
-				// reset the ShieldTickCounter
-				shieldedTickCounter = 0;
-			}
+		// Melee charge: the Doom prays magic + ranged and only a melee hit interrupts it
+		if (getDoomOfMokhaiotl().getId() != SHIELDED_ID)
+			return;
+		if (hit.attackStyle == null)
+			return;
+		if (!hit.attackStyle.isMelee()) {
+			hit.block();
+			return;
 		}
+		// Melee punish: bonus damage of floor(visible strength bonus / 5)
+		if (hit.attacker != null && hit.attacker.isPlayer()) {
+			var strengthBonus = hit.attacker.player.getEquipment().bonuses[MELEE_STRENGTH];
+			var bonusDamage = strengthBonus / 5;
+			if (bonusDamage > 0)
+				getNpc().hit(new Hit().fixedDamage(bonusDamage));
+		}
+		resetShieldedState();
+		updateLastAttack(getPunishDelay());
 	}
 
 	private void postDamage(Hit hit) {
@@ -201,33 +220,41 @@ public class MokhaiotlCombat extends NPCCombat {
 			if (p.getHealthHud().isOpened())
 				p.getHealthHud().updateValue(getNpc().getHp());
 
-			if (p.get("MOKHAIOTL_DELVE_LEVEL", 1) >= 3) {
-				if (getDoomOfMokhaiotl().getId() == 14707 && hit.damage > 0) {
-					sprayAcidBlood(p);
-				}
-			}
+			if (getDoomOfMokhaiotl().getDelveLevel() >= 3 && getDoomOfMokhaiotl().getId() == NORMAL_ID
+				&& hit.damage > 0 && !isDead())
+				sprayAcidBlood(p);
 		}
 	}
 
 	@Override
 	public void startDeath(Hit killHit) {
-		if (targetedPlayer != null) {
-			targetedPlayer.delveTimer.stop(targetedPlayer, getTimer(targetedPlayer));
+		// two hits can zero the Doom in the same tick: only the first may end the delve
+		if (isDead())
+			return;
+		var player = targetedPlayer;
+		if (player == null && killHit != null && killHit.attacker instanceof Player p)
+			player = p;
+		if (player != null) {
+			if (player.delveTimer != null)
+				storeBestTime(player, player.delveTimer.stop(player, getBestTime(player)));
 			// generate the loot
-			var rewards = new RewardGenerator().generateLoot(targetedPlayer);
-			targetedPlayer.mokhaiotlRewardItems.addAll(rewards);
+			player.mokhaiotlRewardItems.addAll(new RewardGenerator().generateLoot(player));
+			player.set(CAN_DESCEND_KEY, true);
 		}
 
+		var hudPlayer = player;
 		World.sendGraphics(3446, 0, 0, getDoomOfMokhaiotl().getCentrePosition());
-		World.startEvent(getInfo().death_ticks, ignored ->
-			GameObject.spawn(57285, getDoomOfMokhaiotl().getPosition(), 10, 0));
+		World.startEvent(getInfo().death_ticks, ignored -> {
+			var hole = GameObject.spawn(BURROW_HOLE_ID, getDoomOfMokhaiotl().getPosition(), 10, 0);
+			if (hudPlayer != null && Objects.nonNull(hudPlayer.currentDynamicMap))
+				hudPlayer.currentDynamicMap.addSpawnedObject(hole);
+		});
 
 		super.startDeath(killHit);
 	}
 
-	private long getTimer(Player player) {
-		var delveLevel = player.get("MOKHAIOTL_DELVE_LEVEL", 1);
-		return switch (delveLevel) {
+	private long getBestTime(Player player) {
+		return switch (getDoomOfMokhaiotl().getDelveLevel()) {
 			case 1 -> player.delveOneBestTime;
 			case 2 -> player.delveTwoBestTime;
 			case 3 -> player.delveThreeBestTime;
@@ -236,8 +263,22 @@ public class MokhaiotlCombat extends NPCCombat {
 			case 6 -> player.delveSixBestTime;
 			case 7 -> player.delveSevenBestTime;
 			case 8 -> player.delveEightBestTime;
-			default -> 0;
+			default -> player.delveBestTime;
 		};
+	}
+
+	private void storeBestTime(Player player, long bestTime) {
+		switch (getDoomOfMokhaiotl().getDelveLevel()) {
+			case 1 -> player.delveOneBestTime = bestTime;
+			case 2 -> player.delveTwoBestTime = bestTime;
+			case 3 -> player.delveThreeBestTime = bestTime;
+			case 4 -> player.delveFourBestTime = bestTime;
+			case 5 -> player.delveFiveBestTime = bestTime;
+			case 6 -> player.delveSixBestTime = bestTime;
+			case 7 -> player.delveSevenBestTime = bestTime;
+			case 8 -> player.delveEightBestTime = bestTime;
+			default -> player.delveBestTime = bestTime;
+		}
 	}
 
 	public DoomOfMokhaiotl getDoomOfMokhaiotl() {
@@ -246,7 +287,7 @@ public class MokhaiotlCombat extends NPCCombat {
 
 	@Override
 	public void process() {
-		if (!isDead() && getDoomOfMokhaiotl().getId() == 14708) {
+		if (!isDead() && getDoomOfMokhaiotl().getId() == SHIELDED_ID) {
 			getNpc().animate(12409);
 			getNpc().graphics(3412);
 			// if the charge phase is over, reset the state
@@ -255,10 +296,11 @@ public class MokhaiotlCombat extends NPCCombat {
 				return;
 			}
 			// update the yellow health bar with the shieldTickCounter
-			getNpc().hitsUpdate.add(8, shieldedTickCounter++, 25);
+			getNpc().hitsUpdate.add(8, shieldedTickCounter++, CHARGE_TICKS);
 			// Charge is at full, blast the Player
-			if (shieldedTickCounter >= 25) {
-				new ChargeBlastAttack().invoke(target.player, this);
+			if (shieldedTickCounter >= CHARGE_TICKS) {
+				if (targetedPlayer != null && targetedPlayer.isOnline())
+					new ChargeBlastAttack().invoke(targetedPlayer, this);
 				resetShieldedState();
 			}
 		}
@@ -266,9 +308,10 @@ public class MokhaiotlCombat extends NPCCombat {
 
 	private void resetShieldedState() {
 		getDoomOfMokhaiotl().animate(12410);
-		getDoomOfMokhaiotl().transform(14707);
+		getDoomOfMokhaiotl().transformDoom(NORMAL_ID);
 		getDoomOfMokhaiotl().removeHeadIcon();
 		shieldedTickCounter = 0;
+		setCharging(false);
 	}
 
 	@Override

@@ -262,7 +262,8 @@ public class DukeSucellus extends NPCCombat {
 				npc.addEvent(e -> {
 					e.delay(2);
 					if (p.getPosition().equals(tile) && !p.getCombat().isDead()) {
-						p.freeze(2, npc);
+						p.freeze(1, npc);
+						p.freezeDelay.delay(2); // 2 ticks; freeze() only takes whole seconds
 						p.hit(new Hit(HitType.DAMAGE).randDamage(ICE_FALL_MAX));
 					}
 				});
@@ -292,7 +293,7 @@ public class DukeSucellus extends NPCCombat {
 				int x = mapX(p.getPosition()), y = mapY(p.getPosition());
 				boolean inCorridor = west ? x <= 3034 : x >= 3043;
 				if (inCorridor && Math.abs(y - e[1]) <= 1) {
-					p.freeze(5, npc); // wiki: frozen for 5 ticks (3 seconds)
+					p.freeze(3, npc); // wiki: frozen for 5 ticks (3 seconds); freeze() takes seconds
 					p.getPrayer().drain(p.getStats().get(StatType.Prayer).currentLevel / 4);
 					p.hit(new Hit(HitType.DAMAGE).randDamage(EXTREMITY_MAX));
 					p.sendMessage(Color.PURPLE.wrap("The extremity's gaze freezes you in place!"));
@@ -510,10 +511,19 @@ public class DukeSucellus extends NPCCombat {
 		gasClouds.clear();
 		if (player != null) {
 			BossMaster.handleBossSlayerKill(player, npc);
-			handleNewDrop(player, npc.getId(), player.getPosition());
+			if (!ironmanLootDenied(player))
+				handleNewDrop(player, npc.getId(), player.getPosition());
 			if (npc.getDef().killCounter != null)
 				npc.getDef().killCounter.apply(player).increment(player);
 			rewardKiller(player);
+			// the generic NPC death hooks this override skips
+			io.ruin.model.activities.dailytasks.DailyTasks.handleTaskKill(player, AWAKE);
+			io.ruin.model.activities.dailytasks.DailyTasks.handleTaskDecrement(player, npc.getDef().name.toLowerCase());
+			io.ruin.model.content.battlepass.BattlePass.onKill(player, npc);
+			io.ruin.model.activities.perktree.PerkTaskHandler.handleMonsterKill(player, AWAKE);
+			io.ruin.model.activities.perktree.PerkTaskHandler.handleMonsterKill(player, npc.getDef().name.toLowerCase());
+			io.ruin.model.content.soulweapons.SoulWeapons.onNpcKill(player, npc);
+			io.ruin.model.content.codex.ZelusTask.onNpcKill(player, AWAKE);
 		}
 		npc.addEvent(e -> {
 			e.delay(20); // OSRS respawn timer

@@ -50,8 +50,13 @@ public class YamaThrone {
 	}
 
 	private static void startFight(Player player, NPC npc) {
+		if (!(player.currentMapHandler instanceof YamaMapHandler mapHandler))
+			return;
+		// a second click (or the partner clicking too) during the 3-tick summon would spawn a second throne
+		if (npc.isRemoved() || npc.get("YAMA_SUMMONING") != null)
+			return;
+		npc.set("YAMA_SUMMONING", Boolean.TRUE);
 		World.startEvent(e -> {
-			YamaMapHandler mapHandler = (YamaMapHandler) player.currentMapHandler;
 			mapHandler.setStarted(true);
 			npc.graphics(3278);
 			e.delay(3);
@@ -65,7 +70,7 @@ public class YamaThrone {
 				if(yama.getPosition().getRegion().players.size() > 1)
 					scaleNPC(yama);
 				yama.getPosition().getRegion().players.forEach(p -> {
-					p.solHereditTimer = new ActivityTimer();
+					p.yamaTimer = new ActivityTimer();
 					p.getHealthHud().open(true, yama.getId(), yama.getMaxHp());
 				});
 				player.currentMapHandler.getNpcs().add(yama);

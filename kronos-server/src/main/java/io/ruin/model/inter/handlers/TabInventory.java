@@ -291,6 +291,10 @@ public class TabInventory {
 	}
 
 	private static void drop(Player player, Item item, ObjType def) {
+		// the valuable-drop warning runs this on a later click: the item may have been banked / moved / used since, and
+		// remove() on a detached item does nothing while the ground copy was still spawned (a dupe)
+		if (item.getContainer() != player.getInventory() || player.getInventory().get(item.getSlot()) != item)
+			return;
 		item.remove();
 		player.resetActions(true, false, true);
 		player.privateSound(2739);

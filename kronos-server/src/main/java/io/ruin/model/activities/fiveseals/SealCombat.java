@@ -66,7 +66,9 @@ public class SealCombat extends BasicCombat {
 		World.startEvent(e -> {
 			e.delay(ticks);
 			try {
-				if (onDeath != null)
+				// removed meanwhile = the run ended or the room was cleared: no charge, no seal break, no vault in a
+				// destroyed instance
+				if (onDeath != null && !npc.isRemoved())
 					onDeath.run();
 			} finally {
 				if (!npc.isRemoved())

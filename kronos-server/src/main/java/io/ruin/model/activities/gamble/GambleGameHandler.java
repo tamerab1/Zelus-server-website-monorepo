@@ -148,7 +148,9 @@ public class GambleGameHandler extends ItemContainer {
 		Position at = dealerSpot(getGambleData().host);
 		NPC npc = new NPC(3077).spawn(at.getX(), at.getY(), at.getZ());
 		npc.face(getGambleData().host);
-		getGambleData().host.startEvent(e -> {
+		host.lock(); // like the other games: no walking off / logging out between the roll and the payout
+		participant.lock();
+		World.startEvent(e -> {
 			e.delay(1);
 			npc.forceText("3..");
 			e.delay(1);
@@ -297,7 +299,9 @@ public class GambleGameHandler extends ItemContainer {
 			ps1.sendString(887, 32, getGambleData().host.getName() + " rolls:");
 			ps2.sendString(887, 26, getGambleData().participant.getName() + " rolls:");
 			ps2.sendString(887, 32, getGambleData().host.getName() + " rolls:");
-			getGambleData().blackJackTurn = playerOne;
+			// the participant plays first: their rolls are the "playerOne" column. Starting on playerOne gave the host
+			// the first turn in mode 3 (playerOne host), who could then roll against the participant's open total
+			getGambleData().blackJackTurn = participant;
 
 			if (getGambleData().playerOneBlackJackValue == 0) {
 				int roll = Random.get(1, 100);
@@ -792,8 +796,15 @@ public class GambleGameHandler extends ItemContainer {
 		return started;
 	}
 
+	/** playerOne drives the game's tick; playerTwo takes over if playerOne is gone */
+	public boolean ticksFrom(Player player) {
+		if (player == playerOne)
+			return true;
+		return player == playerTwo && (playerOne == null || !playerOne.isOnline());
+	}
+
 	public void process() {
-		if (started) {
+		if (started && getGambleData() != null && !getGambleData().winnerDetermined) {
 			if (blackJackTimer != null) {
 				if (blackJackTimer.remaining() <= 0 && blackJackTimerStarted) {
 					blackJackTimer.delaySeconds(30);
@@ -803,16 +814,39 @@ public class GambleGameHandler extends ItemContainer {
 		}
 	}
 
+	/**
+	 * A player logging out (or disconnecting) in the middle of a game forfeits the pot to the other player. Runs from
+	 * Player.finish(), before the save is queued. Was: the game played on and could pay the pot into the Player object of
+	 * someone already saved and gone, so it vanished; a refund instead would let a player who sees they are losing log out
+	 * for their stake back.
+	 */
+	public static void onLogout(Player player) {
+		GambleGameHandler game = null;
+		for (GambleGameHandler g : instance.values()) {
+			if (g.started && (g.playerOne == player || g.playerTwo == player)) {
+				game = g;
+				break;
+			}
+		}
+		if (game == null)
+			return;
+		GambleData data = game.getGambleData();
+		if (data == null || data.winnerDetermined)
+			return;
+		Player other = game.playerOne == player ? game.playerTwo : game.playerOne;
+		other.sendMessage(player.getName() + " logged out during the gamble and forfeits the pot.");
+		game.Winner(other, player);
+	}
+
 	public void Winner(Player winner, Player loser) {
-		if (getGambleData().winnerDetermined)
+		// null once the game is settled (a forfeit on logout settles it while the game's events are still running)
+		if (getGambleData() == null || getGambleData().winnerDetermined)
 			return;
 		getGambleData().winnerDetermined = true;
 		getGambleData().inBlackJack = false;
 		winner.closeInterfaces();
 		loser.closeInterfaces();
-		ItemContainer container = new ItemContainer();
-		container.init(player, 28, -1, 63761, 90, false);
-		container.sendAll = true;
+		blackJackTimerStarted = false;
 		winner.sendMessage("Congratulations, you have won!");
 		loser.sendMessage("Oh no, you have lost!");
 		winner.unlock();
@@ -836,23 +870,19 @@ public class GambleGameHandler extends ItemContainer {
 				+ io.ruin.api.utils.NumberUtils.formatNumber(potValue) + " gp pot from " + loser.getName() + " at the Karn Casino!");
 
 		getGambleData().items.forEach((key, value) -> {
-			System.out.println("item id is " + key);
-			if (key != null) {
-				items.append(new Item(key).getDef().name).append(" x").append(value).append(", ");
-				System.out.println("item id not null " + key);
-				if (key == 995) {
-					System.out.println("coins");
-					if (value >= 1000) {
-						convertGpToPlatinumToken(value, winner);
-						System.out.println("converted to plat");
-					}
-				} else
-					winner.getInventory().addOrSendToBank(key, value.intValue());
-			}
+			if (key == null || value == null || value <= 0)
+				return;
+			items.append(new Item(key).getDef().name).append(" x").append(value).append(", ");
+			if (key == ItemID.COINS_995)
+				convertGpToPlatinumToken(value, winner); // was: a coin pot under 1,000 was never paid
+			else
+				pay(winner, key, value); // was: value.intValue(), so a pot over 2,147,483,647 (two max token stakes) paid nothing
 		});
-//		RareDropEmbedMessage.sendGambleLogsToDiscord(items.toString(), winner.getName(), loser.getName());
 
 		getGambleData().items.clear();
+		// the game is over: drop it from the lookup tables (they grew by one entry per gamble request, forever)
+		GambleGameHandler.instance.remove(id);
+		GambleData.instance.remove(id);
 		winner.getPacketSender().sendString(1085, 18, "The Spoils:");
 		winner.getPacketSender().sendString(1085, 15, "You have won!");
 		winner.getPacketSender().sendString(1085, 19, "The Defeated:");
@@ -867,11 +897,16 @@ public class GambleGameHandler extends ItemContainer {
 	}
 
 	private void convertGpToPlatinumToken(long coinAmount, Player player) {
-		if (coinAmount >= 1000) {
-			long platinumAmount = coinAmount / 1000;
-			long gpRemainder = coinAmount % 1000;
-			player.getInventory().addOrSendToBank(ItemID.PLATINUM_TOKEN, (int) platinumAmount);
-			player.getInventory().addOrSendToBank(ItemID.COINS_995, (int) gpRemainder);
+		pay(player, ItemID.PLATINUM_TOKEN, coinAmount / 1000);
+		pay(player, ItemID.COINS_995, coinAmount % 1000);
+	}
+
+	/** pays a pot entry in int-sized parts (addOrSendToBank takes an int) */
+	private static void pay(Player player, int id, long amount) {
+		while (amount > 0) {
+			int part = (int) Math.min(Integer.MAX_VALUE, amount);
+			player.getInventory().addOrSendToBank(id, part);
+			amount -= part;
 		}
 	}
 

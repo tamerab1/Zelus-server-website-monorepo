@@ -180,9 +180,12 @@ public class EclipseMoon extends MoonBoss {
 			castIn = 3;
 			npc.animate(RAYS_CAST_ANIM);
 			npc.graphics(RAYS_GFX);
-			if (!behindShield()) { // wiki: minor damage and a large increase in the blindness; a dodged ray just misses
+			if (!behindShield()) { // wiki: minor damage and a large increase in the blindness
 				damagePlayer(1, 5);
 				blind(10);
+			} else {
+				// wiki: a dodged ray hurts the Moon a varying amount, never below 1 HP (no figure given: kept minor)
+				burnMoon(rand(1, 5), false);
 			}
 		}
 		if (sweepDone || --raysTicks <= 0) {

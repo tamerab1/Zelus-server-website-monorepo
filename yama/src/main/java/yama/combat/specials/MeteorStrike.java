@@ -12,6 +12,7 @@ import yama.combat.Yama;
 public class MeteorStrike {
 	public void send(NPC npc, Player target) {
 		World.startEvent(e -> {
+			e.setCancelCondition(() -> npc.isRemoved() || npc.getHp() < 1);
 			npc.forceText("Ven, estella infernus");
 			npc.getPosition().getRegion().players.forEach(p ->  VarPlayerRepository.RUNNING.set(p, 0));
 			Position targetPos = target.getPosition().copy();
@@ -21,12 +22,15 @@ public class MeteorStrike {
 			npc.getPosition().getRegion().players.forEach(p -> {
 				int distance = p.getPosition().getDistance(targetPos);
 				if(yama.getFireImmunityTicks() < 1) {
+					// OSRS: under 2 tiles from the centre is lethal, 2 tiles 80, 3 tiles 40, unprotected hits burn
 					if (distance < 2) {
 						p.hit(new Hit().fixedDamage(p.getHp()));
 					} else if (distance < 3) {
 						p.hit(new Hit().fixedDamage(80));
+						p.getCombat().burnEvent(p, 8, 1, 1, 4);
 					} else if (distance < 4) {
 						p.hit(new Hit().fixedDamage(40));
+						p.getCombat().burnEvent(p, 8, 1, 1, 4);
 					}
 				} else {
 					p.sendMessage(Color.ORANGE2.wrap("The Glyph of Fire absorbs" +

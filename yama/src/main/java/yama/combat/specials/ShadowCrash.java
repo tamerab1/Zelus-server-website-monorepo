@@ -9,6 +9,7 @@ import yama.combat.Yama;
 import yama.combat.hazards.ShadowWaves;
 import yama.combat.hazards.VoidFlares;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -42,6 +43,7 @@ public class ShadowCrash {
 		int neX2 = neX - inset;
 		int neY2 = neY - inset;
 		World.startEvent(e -> {
+			e.setCancelCondition(() -> npc.isRemoved() || npc.getHp() < 1 || ((Yama) npc.getCombat()).isInIntermission());
 			sendCrash(npc, target, ShadowCrash.Direction.NORTH_SOUTH);
 			e.delay(4);
 			sendCrash(npc, target, ShadowCrash.Direction.NW_SE);
@@ -177,8 +179,11 @@ public class ShadowCrash {
 					}
 				}
 			}
-			if (danger.contains(target.getPosition())) {
-				target.hit(new Hit(npc).randDamage(20));
+			if (npc.isRemoved() || npc.getHp() < 1)
+				return;
+			for (Player p : new ArrayList<>(npc.getPosition().getRegion().players)) {
+				if (danger.contains(p.getPosition()))
+					p.hit(new Hit(npc).randDamage(20));
 			}
 		});
 	}

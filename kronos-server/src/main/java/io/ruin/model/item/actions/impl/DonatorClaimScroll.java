@@ -34,6 +34,8 @@ public class DonatorClaimScroll {
 			player.dialogue(new MessageDialogue("This will redeem $25 donated on your account"));
 			player.dialogue(new OptionsDialogue("Are you sure you want to claim this?",
 				new Option("Yes, I want claim it!", () -> {
+					if (item.getContainer() != player.getInventory())
+						return; // the scroll left the inventory while the dialogue was up
 					item.remove();
 					player.updateTotalDonated(25);
 					DonatorBond.checkDonatorStatus(player);
@@ -51,7 +53,8 @@ public class DonatorClaimScroll {
 				e.waitForDialogue(player);
 				player.dialogue(new OptionsDialogue("Are you sure you want to claim this?",
 					new Option("Yes, I want claim it!", () -> {
-						item.remove(1);
+						if (item.remove(1) <= 0)
+							return;
 						player.hasFreePerkUnlock = true;
 						player.sendMessage("You now have a free max perk unlock available at the perk master!");
 					}),
@@ -84,6 +87,8 @@ public class DonatorClaimScroll {
 			player.dialogue(new MessageDialogue("This will redeem $10 donated on your account"));
 			player.dialogue(new OptionsDialogue("Are you sure you want to claim this?",
 				new Option("Yes, I want claim it!", () -> {
+					if (item.getContainer() != player.getInventory())
+						return; // the scroll left the inventory while the dialogue was up
 					item.remove();
 					player.updateTotalDonated(10);
 					DonatorBond.checkDonatorStatus(player);
@@ -95,6 +100,8 @@ public class DonatorClaimScroll {
 			player.dialogue(new MessageDialogue("This will redeem $50 donated on your account"));
 			player.dialogue(new OptionsDialogue("Are you sure you want to claim this?",
 				new Option("Yes, I want claim it!", () -> {
+					if (item.getContainer() != player.getInventory())
+						return; // the scroll left the inventory while the dialogue was up
 					item.remove();
 					player.updateTotalDonated(50);
 					DonatorBond.checkDonatorStatus(player);
@@ -106,6 +113,8 @@ public class DonatorClaimScroll {
 			player.dialogue(new MessageDialogue("This will redeem $100 donated on your account"));
 			player.dialogue(new OptionsDialogue("Are you sure you want to claim this?",
 				new Option("Yes, I want claim it!", () -> {
+					if (item.getContainer() != player.getInventory())
+						return; // the scroll left the inventory while the dialogue was up
 					item.remove();
 					player.updateTotalDonated(100);
 					DonatorBond.checkDonatorStatus(player);

@@ -148,8 +148,10 @@ public class Gamble extends ItemContainer {
 		return GambleData.instance.get(player.gambleId);
 	}
 
+	/** the running game of this player's gamble, or null once it is paid out (its own id: playerOne's gambleId can move on) */
 	public GambleGameHandler getGambleGameManager() {
-		return GambleGameHandler.instance.get(getGambleData().playerOne.gambleId);
+		GambleData data = getGambleData();
+		return data == null ? null : GambleGameHandler.instance.get(data.id);
 	}
 
 	public void HandleButtonClick(int componentID) {
@@ -327,7 +329,16 @@ public class Gamble extends ItemContainer {
 		destroy();
 	}
 
+	/** true while this player is offering, confirming or playing a gamble: a new request must not take over its ids */
+	public boolean isBusy() {
+		return stage > 0 || started;
+	}
+
 	public void offer(Item item, int amount) {
+		// only on the first screen: the inventory side panel stays open on the confirm screen, and an Offer-X box can be
+		// answered after the game started (the item went into the pot after both players had confirmed)
+		if (stage != 1 || started || targetGamble == null || getGambleData() == null)
+			return;
 		if (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, item, "gambled")) {
 			return;
 		}
@@ -338,7 +349,8 @@ public class Gamble extends ItemContainer {
 		if (!item.getDef().tradeable) {
 			player.sendMessage("You can't stake this item.");
 			return;
-		} else if (item.getUniqueValue() != 0) {
+		} else if (item.getUniqueValue() != 0 || item.hasAttributes()) {
+			// the pot keeps only ids and amounts: a charged / upgraded item would be paid out without its attributes
 			player.sendMessage("You can't stake this item.");
 			return;
 		}
@@ -477,22 +489,13 @@ public class Gamble extends ItemContainer {
 			}
 
 			if (targetGamble.accepted) {
-				switch (mode) {
-					case 1:
-					case 3:
-					case 5:
-					case 6:
-					case 7:
-						second(player, targetGamble.player);
-						targetGamble.second(player, targetGamble.player);
-						break;
-					case 2:
-					case 4:
-						second(targetGamble.player, player);
-						targetGamble.second(targetGamble.player, player);
-						break;
-
-				}
+				// the confirm screen names the host the mode button chose (playerOne for 55x2 / Black Jack "(p1 host)",
+				// playerTwo for the other button), not whoever accepted last: it showed the wrong host half the time
+				GambleData data = getGambleData();
+				Player host = data.host != null ? data.host : player;
+				Player participant = data.participant != null ? data.participant : targetGamble.player;
+				second(host, participant);
+				targetGamble.second(host, participant);
 				return;
 			}
 		} else {
@@ -681,7 +684,10 @@ public class Gamble extends ItemContainer {
 			/* not on the first screen! */
 			return;
 		}
-		long itemAmount = getGambleData().items.get(item.getId());
+		GambleData data = getGambleData();
+		if (data == null || targetGamble == null)
+			return;
+		long itemAmount = data.items.getOrDefault(item.getId(), 0L);
 
 		int moved = item.move(item.getId(), amount, player.getInventory());
 		if (moved <= 0) {
@@ -690,12 +696,10 @@ public class Gamble extends ItemContainer {
 			return;
 		}
 
-		if (itemAmount == moved) {
-			getGambleData().items.remove(item.getId());
+		if (itemAmount <= moved) {
+			data.items.remove(item.getId());
 		} else {
-			long newAmount = getGambleData().items.get(item.getId()) - moved;
-			getGambleData().items.remove(item.getId());
-			getGambleData().items.put(item.getId(), newAmount);
+			data.items.put(item.getId(), itemAmount - moved);
 		}
 
 		targetGamble.player.getPacketSender().sendClientScript(14643, "iii", 46137372, item.getSlot(), 46137417);

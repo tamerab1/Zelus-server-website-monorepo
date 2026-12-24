@@ -27,10 +27,37 @@ public class ShopManager {
 	private static Map<String, Shop> shops = Maps.newConcurrentMap();
 
 
+	/**
+	 * The cheapest coin price any shop sells each (unnoted) item for. No shop and no alchemy spell pays more than this:
+	 * several shops sell items far under their value (Studded body for 10 gp alchs for 510 and sold to the General
+	 * Store for 340, with unlimited stock), which were endless money loops.
+	 */
+	private static final Map<Integer, Integer> CHEAPEST_COIN_PRICE = Maps.newConcurrentMap();
+
+	/** the cheapest coin price a shop sells this item for, or Integer.MAX_VALUE if no coin shop sells it */
+	public static int cheapestCoinPrice(int unnotedId) {
+		return CHEAPEST_COIN_PRICE.getOrDefault(unnotedId, Integer.MAX_VALUE);
+	}
+
+	private static void recordPrices(Shop shop) {
+		if (shop.currency != Currency.COINS || shop.defaultStock == null)
+			return;
+		for (ShopItem item : shop.defaultStock) {
+			if (item == null)
+				continue;
+			int price = shop.getSellPrice(item);
+			if (price <= 0)
+				continue;
+			int id = item.getDef().isNote() ? item.getDef().fromNote().id : item.getId();
+			CHEAPEST_COIN_PRICE.merge(id, price, Math::min);
+		}
+	}
+
 	public static void registerShop(Shop shop) {
 		//log.info("Registering shop {}", shop); //annoying af
 		if (shops.containsKey(shop.identifier)) {
 			shops.computeIfPresent(shop.identifier, (shopIdentifier, existingShop) -> existingShop.replace(shop));
+			recordPrices(shops.get(shop.identifier));
 			return;
 		}
 
@@ -38,6 +65,7 @@ public class ShopManager {
 
 		shop.init();
 		shop.populate();
+		recordPrices(shop);
 
 		EventConsumer eventConsumer = event -> shopTick(event, shop);
 		EventWorker.startEvent(eventConsumer);

@@ -1361,7 +1361,7 @@ public class Player extends PlayerAttributes {
 			}
 		}
 		if (getGamble() != null) {
-			if (getGamble().getGambleData() != null) {
+			if (getGamble().getGambleData() != null && getGamble().getGambleGameManager() != null) {
 				if (getGamble().getGambleData().inBlackJack) {
 					getGamble().getGambleGameManager().refreshBlackJackInterface(this);
 					return;
@@ -3525,11 +3525,11 @@ public class Player extends PlayerAttributes {
 
 		combat.attack();
 
-		for (int i = 0; i < GambleManager.currentId; i++) {
-			if (GambleGameHandler.instance.get(i) != null) {
-				GambleGameHandler.instance.get(i).process();
-			}
-		}
+		// each running gamble ticks once, from one of its two players (was: every player looped over every gamble id
+		// ever made, so a gamble ticked once per online player and the loop grew without end; it also skipped the newest id)
+		GambleGameHandler gambleGame = GambleGameHandler.instance.get(gambleId);
+		if (gambleGame != null && gambleGame.ticksFrom(this))
+			gambleGame.process();
 
 		if (gauntlet != null) {
 			gauntlet.sendUpdates();
@@ -4301,6 +4301,7 @@ public class Player extends PlayerAttributes {
 		try {
 			io.ruin.model.activities.afk.AfkZone.onLogout(player); // ends the AFK session, remembers it for auto-resume
 			io.ruin.model.activities.casino.MinesGame.onLogout(player); // a live Mines board is cashed out / refunded (2026-11-29)
+			io.ruin.model.activities.gamble.GambleGameHandler.onLogout(player); // a gamble mid-game is forfeited to the other player
 			MapListener.onLogout(player);
 			// Safety-net sweep so no loyalty title achievement is missed even if its underlying
 			// category has no dedicated trigger (see LoyaltyTitleManager#checkAllUnlocks).

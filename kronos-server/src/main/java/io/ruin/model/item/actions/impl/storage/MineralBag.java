@@ -87,15 +87,19 @@ public class MineralBag {
 			player.integerInput("How many would you like to deposit?", s -> {
 				if(s > item.getAmount())
 					s = item.getAmount();
-
+				// credit only what really left the inventory: the box can be answered after the stack changed
+				s = player.getInventory().remove(item.getId(), s);
+				if(s <= 0)
+					return;
 				player.mineralBagItems.put(item.getId(), player.mineralBagItems.getOrDefault(item.getId(), 0) + s);
 				player.sendMessage("You store " + s + " " + item.getDef().name + (s > 1 ? "s" : "") + " into your mineral bag.");
-				player.getInventory().remove(item.getId(), s);
 			});
 		} else {
+			if(item.getContainer() != player.getInventory())
+				return;
+			item.remove();
 			player.mineralBagItems.put(item.getId(), player.mineralBagItems.getOrDefault(item.getId(), 0) + 1);
 			player.sendMessage("You store a " + item.getDef().name + " into your mineral bag.");
-			item.remove();
 		}
 	}
 

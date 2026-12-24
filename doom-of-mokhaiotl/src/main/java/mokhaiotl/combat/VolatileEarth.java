@@ -36,12 +36,15 @@ public class VolatileEarth extends NPCCombat {
 
 	private DeathListener handleDeathEnd() {
 		return (entity, killer, hit) -> {
-			if (killer.player != null) {
+			if (killer != null && killer.player != null) {
 				// if we already tagged a location,
 				// then we want to spawn in the EarthShield and path it to the other position
 				if (killer.player.taggedVolatileEarth != null) {
 					entity.npc.remove();
 					var earthShield = new EarthShield().spawn(entity.getPosition().translated(-2, -2));
+					// registered with the instance so the shockwave can find it and the instance cleans it up
+					if (killer.player.currentDynamicMap != null)
+						killer.player.currentDynamicMap.addNpc(earthShield);
 					var delveLevel = killer.player.get("MOKHAIOTL_DELVE_LEVEL", 1);
 					var destination = killer.player.taggedVolatileEarth.translated(-2, -2);
 					var travelSpeed = delveLevel < 3 ? StepType.CRAWL : StepType.WALK;

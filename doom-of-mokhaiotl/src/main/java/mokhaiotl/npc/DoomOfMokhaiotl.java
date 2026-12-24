@@ -47,6 +47,13 @@ public class DoomOfMokhaiotl extends NPC {
 		getDef().occupyTiles = false;
 	}
 
+	private static final int SOLID_ROCK_ID = 57286;
+	/** Safety cap so a blocked path can't leave the zoom waiting forever. */
+	private static final int MAX_ZOOM_TICKS = 20;
+
+	private boolean trampledThisZoom = false;
+
+	/** OSRS trample damage: 10 at delve 5, 20 at 6, 30 at 7 and 40 at 8+. */
 	private int getTrampleDamage() {
 		return switch (delveLevel) {
 			case 1, 2, 3, 4, 5 -> 10;
@@ -60,29 +67,41 @@ public class DoomOfMokhaiotl extends NPC {
 	public void process() {
 		super.process();
 		if (zoomDestination != null) {
-			// Trample the player
-			if (getBounds().inBounds(trackedTarget))
-				trackedTarget.hit(new Hit(HitType.DAMAGE).fixedDamage(getTrampleDamage()));
+			// Trample the player once per zoom
+			var target = trackedTarget;
+			if (target != null && !trampledThisZoom && getBounds().inBounds(target)) {
+				trampledThisZoom = true;
+				target.hit(new Hit(HitType.DAMAGE).fixedDamage(getTrampleDamage()));
+			}
 
-			// if we've moved in this process tick, destroy rocks if we move over them
-			var gameObjects = getCentrePosition().getTile().gameObjects;
-			// check if the center is running over a rock
+			// destroy any rock the Doom drives over
+			var tile = getCentrePosition().getTile();
+			var gameObjects = tile == null ? null : tile.gameObjects;
 			if (gameObjects != null && !gameObjects.isEmpty()) {
-				if (gameObjects.getFirst().getId() == 57286)
+				if (gameObjects.getFirst().getId() == SOLID_ROCK_ID)
 					gameObjects.getFirst().remove();
 			}
 		}
 	}
 
+	private boolean isFightOver(MokhaiotlCombat mokhaiotl) {
+		return mokhaiotl.isDead() || isRemoved();
+	}
+
+	/**
+	 * One zoom: an eye appears 4 tiles past the player, the Doom charges at it, and on delve 6+
+	 * finishes with a Car Slam.
+	 */
 	public Continuation.Void burrowDigToTarget(Player target, MokhaiotlCombat mokhaiotl) {
 		return () -> {
 			this.trackedTarget = target;
-			// get the destination position
-			zoomDestination = getZoomDestination(mokhaiotl);
+			this.trampledThisZoom = false;
+			var destination = getZoomDestination(mokhaiotl);
+			zoomDestination = destination;
 			// send the eye graphic
-			World.sendGraphics(3415, 0, 0, zoomDestination);
+			World.sendGraphics(3415, 0, 0, destination);
 			mokhaiotl.reset();
-			mokhaiotl.getNpc().face(zoomDestination);
+			face(destination);
 
 			fork(() -> {
 				while (zoomDestination != null) {
@@ -94,21 +113,23 @@ public class DoomOfMokhaiotl extends NPC {
 
 			sleep(3);
 
-			var parkingPosition = zoomDestination.translated(-2, -2);
-			mokhaiotl.getNpc().stepAbs(parkingPosition.getX(), parkingPosition.getY(), StepType.RUN);
+			var parkingPosition = destination.translated(-2, -2);
+			stepAbs(parkingPosition.getX(), parkingPosition.getY(), StepType.RUN);
 
 			// wait till we've reached the destination
-			while (!mokhaiotl.isDead()) {
+			for (int ticks = 0; ticks < MAX_ZOOM_TICKS && !isFightOver(mokhaiotl); ticks++) {
 				sleep(1);
 				if (getPosition().isAtPosition(parkingPosition)) break;
 			}
-			World.sendGraphics(3416, 0, 0, zoomDestination);
+			World.sendGraphics(3416, 0, 0, destination);
 			zoomDestination = null;
+			trackedTarget = null;
+			if (isFightOver(mokhaiotl))
+				return;
 			sleep(3);
 			face(target);
-			if (target.get("MOKHAIOTL_DELVE_LEVEL", 1) > 5)
-				new BurrowedSlamAttack().invoke(target, getCombat());
-			((MokhaiotlCombat) getCombat()).resetBurrowed();
+			if (delveLevel >= 6)
+				new BurrowedSlamAttack().invoke(target, mokhaiotl);
 		};
 	}
 

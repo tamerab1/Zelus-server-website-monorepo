@@ -3456,7 +3456,7 @@ public abstract class NPCCombat extends Combat {
 	 * however much a normal player had done. Only the single-killer drop path uses it: bosses that roll loot for every
 	 * participant (wilderness bosses, Sylvaroth, global / event bosses) have their own drop code.
 	 */
-	boolean ironmanLootDenied(Player p) {
+	protected boolean ironmanLootDenied(Player p) {
 		if (p == null || !p.getGameMode().isIronMan() || killers == null)
 			return false;
 		for (Killer k : killers.values()) {

@@ -56,8 +56,8 @@ public class GlyphSpecial {
 					p.sendMessage(Color.PURPLE2.wrap("The Glyph of Shadow absorbs" +
 						" the damage from the attack."));
 				}
-				yamaCombat.setCanAttack(true);
 			});
+			yamaCombat.setCanAttack(true);
 		});
 	}
 
@@ -80,14 +80,15 @@ public class GlyphSpecial {
 				yama.getPosition().getRegion().players.forEach(p -> {
 					if(yc.getFireImmunityTicks() < 1) {
 						p.hit(new Hit().randDamage(45, 60));
-						p.getCombat().burnEvent(p, 8, 8, 14, 3);
+						// OSRS burn: 1 damage every 4 ticks for 40 ticks
+						p.getCombat().burnEvent(p, 10, 1, 1, 4);
 						p.sendMessage(Color.ORANGE2.wrap("You are hit by Yama's fire-based attack!"));
 					} else {
 						p.sendMessage(Color.ORANGE2.wrap("The Glyph of Fire absorbs" +
 							" the damage from the attack."));
 					}
-					yamaCombat.setCanAttack(true);
 				});
+				yamaCombat.setCanAttack(true);
 		});
 	}
 }

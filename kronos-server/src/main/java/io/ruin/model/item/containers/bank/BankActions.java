@@ -327,8 +327,11 @@ public class BankActions {
 					freeSlots++;
 				if (amt > freeSlots)
 					amt = freeSlots;
-				int exchanged;
-				player.getInventory().remove(item.getId(), amt);
+				// hand out only what was really taken (the box can be answered after the notes changed)
+				int exchanged = player.getInventory().remove(item.getId(), amt);
+				if (exchanged <= 0)
+					return;
+				amt = exchanged;
 				player.getInventory().add(def.notedId, amt);
 				player.dialogue(
 						new MessageDialogue("The bank exchanges your banknote for an item" + (amt == 1 ? "" : "s") + "."));

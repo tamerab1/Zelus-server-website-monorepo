@@ -14,6 +14,7 @@ import io.ruin.model.item.containers.Equipment;
 import io.ruin.model.map.Position;
 import io.ruin.model.map.Projectile;
 import io.ruin.model.map.Tile;
+import io.ruin.model.skills.magic.spells.arceuus.ArceuusCombatSpell;
 import io.ruin.model.var.VarPlayerRepository;
 import tormenteddemon.combat.util.Overhead;
 import tormenteddemon.combat.util.WeaponChecker;
@@ -27,15 +28,16 @@ import java.util.List;
  * <ul>
  * <li>600 hp, 6-tick attacks, max hit 31 (fire bomb 45). One combat style at a time: melee when it can reach its target,
  * otherwise a random magic (fireball 2853) or ranged (rib shard 2857) attack. Protection prayers block it fully.</li>
- * <li>It prays too: after every 150 damage since its last swap it switches its protection prayer to the style it was
- * last hit with, and holds its attacks for 6 ticks.</li>
+ * <li>It prays too: after every 150 damage (a quarter of its OSRS hp, so scaled to 25% of max hp here) since its last
+ * swap it switches its protection prayer to the style it was last hit with, and holds its attacks for 6 ticks.</li>
  * <li>Fire bomb about every 60 ticks: binds the player and turns off run, then two bombs land: one on the player's tile,
  * one on a random tile next to it; the bind lets go with 2 ticks to step off. It always changes style afterwards.</li>
- * <li>Fire shield: up most of the time, taking 20% off hits from anything but demonbane/abyssal weapons. It drops after
- * the first attack and after every fire bomb, staying down until hit once; that hit gets the slow-weapon bonus
- * ((attack speed^2 - 16)%).</li>
- * <li>About 30 ticks into the fight its flames go out: defenceless (every hit lands) until the next fire bomb, then the
- * 30-tick timer starts again.</li>
+ * <li>Fire shield: up most of the time, taking 20% off hits from anything but demonbane/abyssal weapons and demonbane
+ * spells. It drops after the first attack and after every fire bomb, staying down until hit once; if that hit is crush
+ * melee, a crossbow/ballista or a spell (not a powered staff) it deals attack speed^2 - 16 extra damage (a third of
+ * that, rounded down, through the demon's prayer).</li>
+ * <li>About 30 ticks into the fight its flames go out: defenceless (every hit lands) until the first hit after the next
+ * fire bomb, then the 30-tick timer starts again.</li>
  * <li>Unaggressive; forced out of combat it heals to full.</li>
  * </ul>
  * Form 13600 burns; 13601 is the extinguished (defenceless) look.
@@ -43,7 +45,8 @@ import java.util.List;
 public class TormentedDemon extends NPCCombat {
 
 	static final int MAX_HIT = 31, BOMB_MAX = 45;
-	static final int PRAYER_SWAP_DAMAGE = 150, PRAYER_SWAP_PAUSE = 6;
+	static final double PRAYER_SWAP_FRACTION = 0.25; // 150 of the OSRS 600 hp
+	static final int PRAYER_SWAP_PAUSE = 6, SPELL_ATTACK_SPEED = 5;
 	static final int BOMB_EVERY = 60, DEFENCELESS_AFTER = 30;
 	static final double SHIELD_REDUCTION = 0.20;
 	static final int FORM_BURNING = 13600, FORM_EXTINGUISHED = 13601;
@@ -61,7 +64,7 @@ public class TormentedDemon extends NPCCombat {
 	private Overhead overhead = Overhead.MELEE;
 	private int damageSinceSwap;
 	private long now, pausedUntil, nextBomb, defencelessAt;
-	private boolean shieldUp = true, defenceless, inFight;
+	private boolean shieldUp = true, defenceless, defencelessEndsOnHit, inFight;
 
 	@Override
 	public void init() {
@@ -89,34 +92,70 @@ public class TormentedDemon extends NPCCombat {
 	private void preDamage(Hit hit) {
 		if (hit.attackStyle == null || hit.attacker == null || hit.attacker.player == null)
 			return;
-		if ((hit.attackStyle.isMelee() && overhead == Overhead.MELEE) || (hit.attackStyle.isRanged() && overhead == Overhead.RANGE)
-				|| (hit.attackStyle.isMagic() && overhead == Overhead.MAGIC)) {
-			hit.block();
-			return;
+		// any attack starts the fight, even one into its prayer (else the bomb/defenceless timers never start); that
+		// first attack still meets the shield, which drops after it
+		boolean firstAttack = !inFight;
+		if (firstAttack)
+			startFight();
+		if (defencelessEndsOnHit) {
+			// "until the player's first hit after the fire bomb attack"
+			defencelessEndsOnHit = false;
+			defenceless = false;
+			npc.transform(FORM_BURNING);
+			defencelessAt = now + DEFENCELESS_AFTER;
 		}
 		Item weapon = hit.attacker.player.getEquipment().get(Equipment.SLOT_WEAPON);
-		if (!inFight)
-			startFight();
-		if (shieldUp) {
-			if (weapon == null || !WeaponChecker.isDemonbaneOrAbyssal(weapon))
+		boolean intoPrayer = (hit.attackStyle.isMelee() && overhead == Overhead.MELEE)
+				|| (hit.attackStyle.isRanged() && overhead == Overhead.RANGE)
+				|| (hit.attackStyle.isMagic() && overhead == Overhead.MAGIC);
+		if (intoPrayer)
+			hit.block();
+		if (shieldUp || firstAttack) {
+			if (!intoPrayer && !bypassesShield(hit, weapon))
 				hit.damage = (int) (hit.damage * (1 - SHIELD_REDUCTION));
-		} else {
-			// unshielded: the hit that brings the shield back up gets the slow-weapon bonus
-			if (weapon != null && weapon.getDef().weaponType != null) {
-				int speed = weapon.getDef().weaponType.attackTicks;
-				double bonus = (speed * speed - 16) / 100.0;
-				if (bonus > 0)
-					hit.boostDamage(bonus);
-			}
-			raiseShield();
+			return;
 		}
+		/*
+		 * Unshielded: the hit that brings the shield back up deals attack speed^2 - 16 extra damage (flat, accuracy
+		 * irrelevant) for crush melee, crossbows/ballistae and spells not from a powered staff; through the demon's
+		 * prayer only a third of the bonus lands ("a 7 tick weapon (+33) will always hit 11 on prayer").
+		 */
+		int speed = slowWeaponSpeed(hit, weapon);
+		int bonus = speed * speed - 16;
+		if (bonus > 0) {
+			int extra = intoPrayer ? bonus / 3 : bonus;
+			hit.damage = Math.min(npc.getHp(), hit.damage + extra);
+		}
+		raiseShield();
+	}
+
+	private static boolean bypassesShield(Hit hit, Item weapon) {
+		if (hit.attackSpell instanceof ArceuusCombatSpell spell && !spell.isGrasp())
+			return true; // demonbane spells
+		return weapon != null && WeaponChecker.isDemonbaneOrAbyssal(weapon);
+	}
+
+	/** The attack speed the unshielded bonus is keyed on, or 0 when this kind of attack gets no bonus. */
+	private static int slowWeaponSpeed(Hit hit, Item weapon) {
+		if (hit.attackStyle.isMagic())
+			return hit.attackSpell != null ? SPELL_ATTACK_SPEED : 0; // powered staves cast no TargetSpell
+		if (weapon == null || weapon.getDef().weaponType == null)
+			return 0;
+		if (hit.attackStyle == AttackStyle.CRUSH)
+			return weapon.getDef().weaponType.attackTicks;
+		if (hit.attackStyle.isRanged()) {
+			String name = weapon.getDef().name.toLowerCase();
+			if (name.contains("crossbow") || name.contains("ballista"))
+				return weapon.getDef().weaponType.attackTicks;
+		}
+		return 0;
 	}
 
 	private void postDamage(Hit hit) {
 		if (hit.attackStyle == null || hit.damage <= 0)
 			return;
 		damageSinceSwap += hit.damage;
-		if (damageSinceSwap >= PRAYER_SWAP_DAMAGE) {
+		if (damageSinceSwap >= Math.max(1, (int) (npc.getMaxHp() * PRAYER_SWAP_FRACTION))) {
 			damageSinceSwap = 0;
 			overhead = hit.attackStyle.isMelee() ? Overhead.MELEE : hit.attackStyle.isRanged() ? Overhead.RANGE : Overhead.MAGIC;
 			showOverhead();
@@ -176,6 +215,7 @@ public class TormentedDemon extends NPCCombat {
 	private void resetFight() {
 		inFight = false;
 		defenceless = false;
+		defencelessEndsOnHit = false;
 		shieldUp = true;
 		damageSinceSwap = 0;
 		if (npc.getId() != FORM_BURNING)
@@ -256,20 +296,19 @@ public class TormentedDemon extends NPCCombat {
 			e.delay(land);
 			World.sendGraphics(GFX_BOMB_HIT, 0, 0, first);
 			World.sendGraphics(GFX_BOMB_HIT, 0, 0, second);
-			if (player.getPosition().equals(first) || player.getPosition().equals(second))
+			if (player.isOnline() && (player.getPosition().equals(first) || player.getPosition().equals(second)))
 				player.hit(new Hit(npc).randDamage(BOMB_MAX).ignoreDefence().ignorePrayer());
 		});
-		// "after each fire bomb they always change combat style"; the shield drops; the flames come back
+		// "after each fire bomb they always change combat style"; the shield drops; the next hit relights the flames
 		Style old = style;
 		do {
 			style = Style.values()[Random.get(2)];
 		} while (style == old);
 		lowerShield();
-		if (defenceless) {
-			defenceless = false;
-			npc.transform(FORM_BURNING);
-		}
-		defencelessAt = now + DEFENCELESS_AFTER;
+		if (defenceless)
+			defencelessEndsOnHit = true;
+		else
+			defencelessAt = now + DEFENCELESS_AFTER;
 	}
 
 	@Override

@@ -25,6 +25,8 @@ public class MirrorbackAraxyte extends NPCCombat {
 
 	@Override
 	public boolean attack() {
+		if (npc.getId() == 13670)
+			return false;
 		if (withinDistance(1)) {
 			npc.face(target);
 			basicAttack();
@@ -34,6 +36,8 @@ public class MirrorbackAraxyte extends NPCCombat {
 
 	@Override
 	public void process() {
-
+		// Instance torn down: don't leave eggs/araxytes behind in the freed region.
+		if (npc.getPosition().getRegion().dynamicData == null)
+			npc.remove();
 	}
 }

@@ -10,9 +10,9 @@ import io.ruin.model.stat.StatType;
 import java.util.*;
 
 /**
- * Blood Moon (npc 13016, 500 HP, flat armour 2).
+ * Blood Moon (npc 13016, 500 HP, flat armour -2).
  * <ul>
- * <li>Vampiric standard attack: the first two hits heal her 1x and 2x their damage, the third 3x (30-50).</li>
+ * <li>Vampiric standard attack: the first two hits heal her 1x and 2x their damage, the third 3x (min 30, max 50).</li>
  * <li>Blood Jaguar: eight jaguars ring the room; only the one behind Eyatlalli's glyph can be attacked, and hitting it
  * heals you 20% of the damage (20 per phase). Every 6 ticks a square of blood pools forms around the Moon: stand on a
  * pool too early and it bites, stay off the pools when the jaguars lunge and they bite. Either heals her 3x.</li>
@@ -69,7 +69,8 @@ public class BloodMoon extends MoonBoss {
 	protected void onComboHit(int index, int damage) {
 		if (damage <= 0)
 			return;
-		healMoon(index == 2 ? rand(30, 50) : damage * (index + 1)); // wiki: 1x, 2x, then 30-50 regardless of the damage
+		// wiki: 1x, 2x, then 3x the damage dealt clamped to 30-50
+		healMoon(index == 2 ? Math.max(30, Math.min(50, damage * 3)) : damage * (index + 1));
 	}
 
 	@Override

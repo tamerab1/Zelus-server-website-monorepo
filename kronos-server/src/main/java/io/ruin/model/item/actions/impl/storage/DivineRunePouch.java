@@ -100,6 +100,10 @@ public class DivineRunePouch extends ItemContainer {
 	public void deposit(Item item, int amount) {
 		if (amount <= 0)
 			return;
+		// an Enter-amount box can be answered after the runes left their container: the pouch was filled while the
+		// detached stack's decrement went nowhere
+		if (item.getContainer() == null)
+			return;
 		if (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, item, "stored in a rune pouch")) {
 			return;
 		}

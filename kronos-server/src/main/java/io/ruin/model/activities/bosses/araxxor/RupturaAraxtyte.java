@@ -25,19 +25,23 @@ public class RupturaAraxtyte extends NPCCombat {
 			npc.lock();
 			World.startEvent(e -> {
 				e.delay(2);
+				if (npc.isRemoved() || npc.getHp() < 1)
+					return;
 				npc.animate(11504);
 				e.delay(2);
+				if (npc.isRemoved() || npc.getHp() < 1)
+					return;
 				npc.localNpcs().forEach(n -> {
 					if (n.getPosition().distance(npc.getPosition()) < 4) {
 						int damage = 80 - (n.getPosition().distance(npc.getPosition()) * 16);
 						n.hit(new Hit().fixedDamage(damage));
 					}
 				});
+				// OSRS: 70 underneath, 21 less per tile away.
 				npc.localPlayers().forEach(p -> {
-					if (p.getPosition().distance(npc.getPosition()) < 3) {
-						int damage = 80 - (p.getPosition().distance(npc.getPosition()) * 16);
-						p.hit(new Hit().fixedDamage(damage));
-					}
+					int distance = p.getPosition().distance(npc.getPosition());
+					if (distance <= 3)
+						p.hit(new Hit().fixedDamage(70 - distance * 21));
 				});
 				npc.remove();
 			});
@@ -49,6 +53,10 @@ public class RupturaAraxtyte extends NPCCombat {
 
 	@Override
 	public void process() {
+		if (npc.getPosition().getRegion().dynamicData == null) {
+			npc.remove();
+			return;
+		}
 		if (!npc.getPosition().getRegion().players.isEmpty() && npc.getId() == 13673) {
 			if (target == null) {
 				target = npc.getPosition().getRegion().players.getFirst();

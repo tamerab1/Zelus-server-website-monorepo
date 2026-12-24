@@ -29,7 +29,8 @@ public class FireSurgeAttack {
 					break;
 				}
 				if(surge.getPosition().distance(target.getPosition()) < 1) {
-					target.hit(new Hit().randDamage(35, 50));
+					// OSRS fire surge max hit: 29
+					target.hit(new Hit().randDamage(29));
 					target.graphics(157);
 					surge.remove();
 					break;
@@ -38,6 +39,8 @@ public class FireSurgeAttack {
 				}
 				e.delay(1);
 			}
+			if (!surge.isRemoved())
+				surge.remove();
 		});
 	}
 }

@@ -37,7 +37,7 @@ public class ChargeBlastAttack implements Attack {
 
 		var hit = new Hit(mokhaiotl.getNpc());
 			hit.delay(World.getTicks(delay));
-			hit.randDamage(getMaxHitForDelve(target.get("MOKHAIOTL_DELVE_LEVEL")));
+			hit.randDamage(getMaxHitForDelve(target.get("MOKHAIOTL_DELVE_LEVEL", 1)));
 
 		target.hit(hit);
 	}

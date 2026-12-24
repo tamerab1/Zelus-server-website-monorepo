@@ -158,18 +158,21 @@ public enum EssencePouch {
 
 	private static int withdrawToPouch(Player player, Item item, int amount) {
 		int intercepted = 0;
+		// what is left to hand out: each pouch takes from what the earlier pouches left (was: every pouch took up to
+		// the whole bank stack, so 10 banked essence could fill 18 into three pouches while the bank lost only 10)
+		int available = Math.min(item.getAmount(), amount);
 		for (Map.Entry<EssencePouch, Integer> entry : player.runeEssencePouches.entrySet()) {
+			if (available - intercepted <= 0)
+				break;
 			EssencePouch pouch = entry.getKey();
 			if (player.getInventory().contains(pouch.getItemId(), 1))
 				continue;
 			int spaceInPouch = pouch.capacity - entry.getValue();
-			int withdraw = Math.min(Math.min(item.getAmount(), amount), spaceInPouch);
+			int withdraw = Math.min(available - intercepted, spaceInPouch);
 			if (withdraw > 0) {
 				intercepted += withdraw;
 				entry.setValue(entry.getValue() + withdraw);
 				player.sendFilteredMessage("You withdraw " + withdraw + " essence directly into your " + pouch.toString().toLowerCase().replace("_", " ") + ".");
-				if (intercepted == amount)
-					break;
 			}
 		}
 		// Bank.withdraw() treats this method's return value as "already moved" and only

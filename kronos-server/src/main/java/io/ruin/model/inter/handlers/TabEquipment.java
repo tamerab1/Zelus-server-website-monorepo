@@ -1,5 +1,6 @@
 package io.ruin.model.inter.handlers;
 
+import io.ruin.model.activities.bosses.SolHeredit;
 import io.ruin.model.content.bonds.BondHandler;
 import io.ruin.model.entity.player.Player;
 import io.ruin.model.inter.Interface;
@@ -53,6 +54,9 @@ public class TabEquipment {
 	}
 
 	public static void itemAction(Player player, int option, int slot) {
+		// Sol Heredit's grapple: clicking the called slot parries instead of using the item.
+		if (SolHeredit.handleGrappleClick(player, slot))
+			return;
 		if (player.isLocked())
 			return;
 		if (slot == Equipment.SLOT_QUIVER && VarPlayerRepository.DIZANA_QUIVER_AMMO_ID.get(player) > 0) {

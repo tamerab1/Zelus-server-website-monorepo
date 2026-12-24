@@ -23,7 +23,13 @@ public enum PlayerAction {
 	GAMBLE("Gamble", false, (p1, p2) -> {
 		p1.face(p2);
 		TargetRoute.set(p1, p2, () -> {
-			if (p2.getGamble().stage > 0) {
+			// GambleManager.init gives BOTH players a new gamble id: never while either one is offering, confirming or
+			// playing (stage is 0 again during a game, so a third player's request used to re-point a live game's player)
+			if (p1.getGamble().isBusy()) {
+				p1.sendMessage("Finish your current gamble first.");
+				return;
+			}
+			if (p2.getGamble().isBusy()) {
 				p1.sendMessage("That player is busy.");
 				return;
 			}

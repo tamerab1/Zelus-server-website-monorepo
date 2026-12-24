@@ -6,7 +6,9 @@ import io.ruin.model.inter.dialogue.MessageDialogue;
 import io.ruin.model.map.Direction;
 import io.ruin.model.map.object.GameObject;
 import io.ruin.model.map.object.actions.ObjectAction;
+import mokhaiotl.area.MokhaiotlArena;
 import mokhaiotl.area.impl.MokhaiotlDungeonOne;
+import mokhaiotl.npc.DemonicLarvae;
 
 /**
  * @author Glabay | Glabay-Studios
@@ -40,18 +42,12 @@ public class Gap {
 				player.dialogue(new MessageDialogue("You jump the gap..."));
 				player.getPacketSender().fadeOut();
 				event.delay(2);
-				player.set("MOKHAIOTL_DELVE_LEVEL", 1);
+				player.set(MokhaiotlArena.DELVE_LEVEL_KEY, 1);
+				// a new run: Demonic Charge stacks only carry over between delves of the same run
+				player.remove(DemonicLarvae.CHARGE_STACKS_KEY);
 				instance.movePlayerToInstance(player);
 				player.startDelveTimer();
 				player.getPacketSender().fadeIn();
-				player.deathEndListener = (ign1, ign2, ign3) -> {
-					// move the player to the lobby
-					player.getMovement().teleport(1311, 9553, 0);
-					// if we die, clear the rewards
-					player.mokhaiotlRewardItems.clear();
-					// reset the listener
-					player.deathEndListener = null;
-				};
 				player.unlock();
 			});
 		}

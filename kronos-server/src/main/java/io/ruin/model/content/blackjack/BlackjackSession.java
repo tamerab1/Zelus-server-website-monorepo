@@ -359,6 +359,12 @@ public class BlackjackSession {
 	}
 
 	private void setCurrency(Player player, BlackjackCurrency selected) {
+		// the option can be clicked after a hand started: the hand pays out in the currency it was bet in
+		if (!canChangeBet()) {
+			player.sendMessage("You can't change currency while a hand is in play.");
+			player.closeDialogue();
+			return;
+		}
 		currency = selected;
 		status = "Selected " + selected.displayName;
 		player.closeDialogue();
