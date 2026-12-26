@@ -34,16 +34,17 @@ public class BloodyTokens {
 		player.dialogue(
 			new OptionsDialogue("Exchange your blood money for bloody tokens?",
 				new Option("Yes", () -> {
+					if (bloodMoney.getContainer() != player.getInventory())
+						return;
 					int tokensAmount = bloodMoney.getAmount() / 1000;
 					Item tokens = player.getInventory().findItem(BLOODY_TOKENS);
 					if (tokens != null) {
-						int removeAmount = (Integer.MAX_VALUE - tokens.getAmount()) * 1000;
-						if (removeAmount == 0) {
-							player.dialogue(new MessageDialogue("Your Platinum tokens stack is too large!"));
+						// (max - tokens) * 1000 overflowed to a negative: it ADDED blood money and still paid the tokens
+						if ((long) tokens.getAmount() + tokensAmount > Integer.MAX_VALUE) {
+							player.dialogue(new MessageDialogue("Your bloody tokens stack is too large!"));
 							return;
 						}
-						removeAmount = Math.min(bloodMoney.getAmount(), removeAmount);
-						bloodMoney.incrementAmount(-removeAmount);
+						bloodMoney.incrementAmount(-tokensAmount * 1000);
 						tokens.incrementAmount(tokensAmount);
 					} else {
 						int removeAmount = tokensAmount * 1000;
@@ -69,6 +70,8 @@ public class BloodyTokens {
 		player.dialogue(
 			new OptionsDialogue("Exchange your bloody tokens for blood money?",
 				new Option("Yes", () -> {
+					if (tokens.getContainer() != player.getInventory())
+						return;
 					Item bloodMoney = player.getInventory().findItem(BLOOD_MONEY);
 					if (bloodMoney != null) {
 						int removeAmount = (Integer.MAX_VALUE - bloodMoney.getAmount()) / 1000;

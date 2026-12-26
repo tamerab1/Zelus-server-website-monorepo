@@ -59,6 +59,13 @@ public interface ItemItemAction {
 	 */
 
 	static void handleAction(Player player, Item from, Item to) {
+		// a free (spawned) or rented item used on another turned into a REAL result: combining potions, sets, upgrades.
+		// Only two free potions may be used together (decanting keeps the flag on both).
+		boolean freePotions = io.ruin.model.content.pvppreset.SpawnedItems.isSpawned(from) && io.ruin.model.content.pvppreset.SpawnedItems.isSpawned(to)
+			&& from.getDef().potion != null && to.getDef().potion != null;
+		if (!freePotions && (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, from, "used on other items")
+			|| io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, to, "used on other items")))
+			return;
 		ObjType fromDef = from.getDef();
 		ObjType toDef = to.getDef();
 		ItemItemAction action;

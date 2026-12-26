@@ -125,7 +125,9 @@ public enum ScrollOfRedirection {
 		if (amount > maxAmt)
 			amount = maxAmt;
 
-		p.getInventory().remove(tab.getId(), amount);
+		amount = p.getInventory().remove(tab.getId(), amount); // pay back only what was really taken
+		if (amount <= 0)
+			return;
 		p.getInventory().add(HOUSE_TABLET, amount);
 		p.dialogue(new ItemDialogue().one(HOUSE_TABLET, "You revert the tablets to their original form."));
 	}

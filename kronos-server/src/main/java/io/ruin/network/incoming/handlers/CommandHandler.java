@@ -50,7 +50,7 @@ public class CommandHandler implements Incoming, MessageConsumer<Player, ClientC
 			player.sendFilteredMessage("<col=cc0000>::" + query);
 		}
 
-		Loggers.logCommand(player.getUserId(), player.getName(), player.getIp(), query);
+		Loggers.logCommand(player.getUserId(), player.getName(), player.getIp(), redact(query));
 
 		String _command;
 		String[] args;
@@ -123,7 +123,24 @@ public class CommandHandler implements Incoming, MessageConsumer<Player, ClientC
 		}
 	}
 
+	private static boolean carriesPassword(String command) {
+		return switch (command.toLowerCase()) {
+			case "changepass", "changepassword", "forcepass" -> true;
+			default -> false;
+		};
+	}
+
+	/** Passwords must never reach the command logs. */
+	private static String redact(String query) {
+		int space = query.indexOf(' ');
+		if (space == -1 || !carriesPassword(query.substring(0, space)))
+			return query;
+		return query.substring(0, space) + " [redacted]";
+	}
+
 	public static void logToDiscord(CommandNotificationType cal, Player player, String command, String... args) {
+		if (carriesPassword(command))
+			args = new String[]{"[redacted]"};
 		var jsonObject = new JSONObject();
 			jsonObject.put("player", player.getName());
 			jsonObject.put("command_name", command);

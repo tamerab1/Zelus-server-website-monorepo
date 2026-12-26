@@ -203,6 +203,11 @@ public class Hunter {
 			dismantleTrap(player, obj);
 			return;
 		}
+		// before the counters: with a full inventory every click counted as another catch for tasks and achievements
+		if (!obj.trap.getTrappedCreature().hasRoomForLoot(player)) {
+			player.sendMessage("Not enough space in your inventory.");
+			return;
+		}
 		DailyTasks.handleTaskKill(player, obj.trap.getTrappedCreature().getNpcId());
 		PerkTaskHandler.handleMonsterKill(player, obj.trap.getTrappedCreature().getNpcId());
 		switch (obj.trap.getTrappedCreature().getNpcId()) {

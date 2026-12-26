@@ -88,7 +88,8 @@ public class Xamphur extends NPCCombat {
 			Player player = Random.get(npc.localPlayers());
 			if (player == null)
 				return;
-			Position spawnPos = Random.get(player.getPosition().area(1, pos -> Tile.get(pos) == null || Tile.get(pos).clipping == 0));
+			Position freePos = Random.get(player.getPosition().area(1, pos -> Tile.get(pos) == null || Tile.get(pos).clipping == 0));
+			Position spawnPos = freePos != null ? freePos : player.getPosition().copy(); // no free tile around the player
 			npc.addEvent(event -> {
 				event.delay(1);
 				if (target == null || isDead() || npc.isRemoved())

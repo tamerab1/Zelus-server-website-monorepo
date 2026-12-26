@@ -215,6 +215,7 @@ public class BirdHouseHandler {
 		player.dialogue(new OptionsDialogue("<col=7f0000>You will lose any birds and seed in the birdhouse</col>",
 			new Option("Yes - dismantle and <col=7f0000>discard the birdhouse and contents</col>", () -> {
 				config.set(player, 0);
+				birdHouses.put(config.id, -1L); // the running timer turned the empty spot into a free birdhouse
 				player.getInventory().addOrDrop(ItemID.CLOCKWORK, 1);
 			}),
 			new Option("No, leave it be", player::closeDialogue)));

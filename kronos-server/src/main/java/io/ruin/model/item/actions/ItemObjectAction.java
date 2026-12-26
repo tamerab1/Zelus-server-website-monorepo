@@ -63,6 +63,8 @@ public interface ItemObjectAction {
 	 */
 
 	static void handleAction(Player player, Item item, GameObject obj) {
+		if (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, item, "used on that")) // e.g. noting at a bank gave real notes
+			return;
 		/**
 		 * Actions unique to the given obj.
 		 */

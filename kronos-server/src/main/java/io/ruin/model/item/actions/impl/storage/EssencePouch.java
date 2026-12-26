@@ -165,7 +165,7 @@ public enum EssencePouch {
 			if (available - intercepted <= 0)
 				break;
 			EssencePouch pouch = entry.getKey();
-			if (player.getInventory().contains(pouch.getItemId(), 1))
+			if (!player.getInventory().contains(pouch.getItemId(), 1)) // was inverted: only pouches NOT carried were filled
 				continue;
 			int spaceInPouch = pouch.capacity - entry.getValue();
 			int withdraw = Math.min(available - intercepted, spaceInPouch);

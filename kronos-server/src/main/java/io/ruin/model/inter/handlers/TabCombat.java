@@ -1,5 +1,6 @@
 package io.ruin.model.inter.handlers;
 
+import io.ruin.model.combat.WeaponType;
 import io.ruin.model.entity.player.Player;
 import io.ruin.model.inter.Interface;
 import io.ruin.model.inter.InterfaceHandler;
@@ -11,6 +12,7 @@ import io.ruin.model.item.Item;
 import io.ruin.model.item.attributes.AttributeExtensions;
 import io.ruin.model.item.attributes.AttributeTypes;
 import io.ruin.model.item.containers.Equipment;
+import io.ruin.model.skills.magic.Spell;
 import io.ruin.model.skills.magic.SpellBook;
 import io.ruin.model.skills.magic.spells.TargetSpell;
 
@@ -51,7 +53,10 @@ public class TabCombat {
 	public static void updateAutocast(Player player, boolean login) {
 		if (login) {
 			int index = VarPlayerRepository.AUTOCAST.get(player);
-			player.getCombat().autocastSpell = TargetSpell.AUTOCASTS[index];
+			if (canAutocast(player, index))
+				player.getCombat().autocastSpell = TargetSpell.AUTOCASTS[index];
+			else
+				clearAutocast(player); // e.g. saved on a bow before only staffs could autocast
 		} else {
 			if (player.isVisibleInterface(Interface.AUTOCAST_SELECTION))
 				open(player, Interface.COMBAT_OPTIONS);
@@ -59,34 +64,55 @@ public class TabCombat {
 		}
 	}
 
+	/** Weapon or spellbook changed: stops the current autocast, then picks up the spell remembered for this weapon. */
 	public static void resetAutocast(Player player) {
-		if (player.getCombat().autocastSpell != null) {
-			player.getCombat().autocastSpell = null;
-			VarPlayerRepository.AUTOCAST.set(player, 0);
-			player.getCombat().updateCombatLevel();
-		}
-		if (player.getEquipment().get(Equipment.SLOT_WEAPON) == null)
-			return;
+		clearAutocast(player);
 		if (player.wildernessLevel < 1) {
-			if (player.weaponAutocastIds.containsKey(player.getEquipment().getId(Equipment.SLOT_WEAPON))) {
-				TargetSpell spell = TargetSpell.AUTOCASTS[player.weaponAutocastIds.get(player.getEquipment().getId(Equipment.SLOT_WEAPON))];
-				if (SpellBook.MODERN.isActive(player) && spell.isModernSpell(spell))
-					TabCombat.selectAutocast(player, player.weaponAutocastIds.get(player.getEquipment().getId(Equipment.SLOT_WEAPON)));
-				else if (SpellBook.ANCIENT.isActive(player) && spell.isAncientSpell(spell) && player.getEquipment().getId(Equipment.SLOT_WEAPON) != 24423)
-					TabCombat.selectAutocast(player, player.weaponAutocastIds.get(player.getEquipment().getId(Equipment.SLOT_WEAPON)));
-			}
+			Integer slot = player.weaponAutocastIds.get(player.getEquipment().getId(Equipment.SLOT_WEAPON));
+			if (slot != null && canAutocast(player, slot))
+				selectAutocast(player, slot);
 		}
 	}
 
-	/** The spellbook's "Autocast" option: the same as picking the spell on the staff's autocast screen. */
+	/** The player turned autocast off: also forget the weapon's remembered spell, or it comes straight back. */
+	public static void cancelAutocast(Player player) {
+		player.weaponAutocastIds.remove(player.getEquipment().getId(Equipment.SLOT_WEAPON));
+		clearAutocast(player);
+	}
+
+	private static void clearAutocast(Player player) {
+		if (player.getCombat().autocastSpell == null && VarPlayerRepository.AUTOCAST.get(player) == 0)
+			return;
+		player.getCombat().autocastSpell = null;
+		VarPlayerRepository.AUTOCAST.set(player, 0);
+		player.getCombat().updateCombatLevel();
+	}
+
+	/** Whether the worn weapon can autocast the spell in this slot from the active spellbook. */
+	private static boolean canAutocast(Player player, int slot) {
+		if (slot <= 0 || slot >= TargetSpell.AUTOCASTS.length || TargetSpell.AUTOCASTS[slot] == null || getAutocastId(player) == null)
+			return false;
+		for (SpellBook book : SpellBook.VALUES) {
+			if (!book.isActive(player))
+				continue;
+			for (Spell spell : book.spells)
+				if (spell instanceof TargetSpell target && target.autocastSlot == slot)
+					return true;
+		}
+		return false;
+	}
+
+	/** The spellbook's "Autocast" option: the same as picking the spell on the staff's autocast screen; again = off. */
 	public static void autocastFromSpellbook(Player player, TargetSpell spell) {
-		int slot = -1;
-		for (int i = 1; i < TargetSpell.AUTOCASTS.length; i++)
-			if (TargetSpell.AUTOCASTS[i] == spell)
-				slot = i;
+		int slot = spell.autocastSlot;
 		if (slot <= 0)
 			return;
-		if (player.getEquipment().get(Equipment.SLOT_WEAPON) == null || getAutocastId(player) == null) {
+		if (player.getCombat().autocastSpell != null && VarPlayerRepository.AUTOCAST.get(player) == slot) {
+			cancelAutocast(player);
+			player.sendMessage("You have stopped autocasting.");
+			return;
+		}
+		if (!canAutocast(player, slot)) {
 			player.sendMessage("You need a staff that can autocast from this spellbook.");
 			return;
 		}
@@ -97,13 +123,12 @@ public class TabCombat {
 	public static void selectAutocast(Player player, int slot) {
 		if (slot < 0 || slot >= TargetSpell.AUTOCASTS.length)
 			return;
-		if (slot != 0) {
+		if (slot == 0) { // "Cancel"
+			cancelAutocast(player);
+		} else if (canAutocast(player, slot)) {
 			player.getCombat().autocastSpell = TargetSpell.AUTOCASTS[slot];
 			VarPlayerRepository.AUTOCAST.set(player, slot);
-			if (player.weaponAutocastIds.get(player.getEquipment().getId(Equipment.SLOT_WEAPON)) == null)
-				player.weaponAutocastIds.put(player.getEquipment().getId(Equipment.SLOT_WEAPON), slot);
-			else
-				player.weaponAutocastIds.replace(player.getEquipment().getId(Equipment.SLOT_WEAPON), slot);
+			player.weaponAutocastIds.put(player.getEquipment().getId(Equipment.SLOT_WEAPON), slot);
 		}
 		open(player, Interface.COMBAT_OPTIONS);
 		player.getCombat().updateWeapon(true);
@@ -203,7 +228,12 @@ public class TabCombat {
 			return SpellBook.MODERN.isActive(player) ? 22296 : null;
 		if (staffId == 24144)
 			return SpellBook.MODERN.isActive(player) ? 24144 : null;
-		return SpellBook.MODERN.isActive(player) ? -1 : null;
+		// everything else must be a staff: the combat tab only has autocast buttons for weapon types 18 (staff) and 21
+		// (bladed staff). Without this check bows, swords and powered staves could autocast from the spellbook
+		WeaponType type = item.getDef().weaponType;
+		boolean staff = type != null && (type.config == 18 || type.config == 21)
+			|| staffId == 8876 || staffId == 25517; // Accursed sceptre, Volatile nightmare staff (other/no weapon type)
+		return staff && SpellBook.MODERN.isActive(player) ? -1 : null;
 	}
 
 }

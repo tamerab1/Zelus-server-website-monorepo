@@ -99,8 +99,9 @@ public class ChaosAltar {
 				break;
 			if (player.getInventory().isFull())
 				break;
-			item.remove(1);
-			coins.remove(3000);
+			if (item.getContainer() != player.getInventory() || item.remove(1) <= 0)
+				break;
+			coins.remove(COST_PER_BONE);
 			player.getInventory().add(item.getDef().fromNote().id, 1);
 		}
 		player.dialogue(new ItemDialogue().one(item.getDef().fromNote().id, "The chaos druid converts your banknote."));

@@ -20,8 +20,11 @@ public class JugOfWine {
 			}
 			int amount = Math.min(primary.count(), secondary.count());
 			while (amount-- > 0) {
-				player.getInventory().remove(primary.getId(), 1);
-				player.getInventory().remove(secondary.getId(), 1);
+				// the water can be emptied while this runs: no water, no wine
+				if (!player.getInventory().contains(JUG_OF_WATER) || !player.getInventory().contains(GRAPES))
+					return;
+				player.getInventory().remove(JUG_OF_WATER, 1);
+				player.getInventory().remove(GRAPES, 1);
 				player.animate(7529);
 				player.graphics(47);
 				player.getInventory().add(JUG_OF_WINE, 1);

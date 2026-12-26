@@ -175,7 +175,7 @@ public class EmblemTrader {
 						return;
 					}
 					long tokensAmount = coins.getAmount() / 25000 / 1000;
-					int removeAmount = coins.getAmount();
+					int removeAmount = (int) tokensAmount * 25_000_000; // was the whole stack: 49M paid one token
 					Item tokens = player.getInventory().findItem(24719);
 					if (tokens != null) {
 						coins.incrementAmount(-removeAmount);

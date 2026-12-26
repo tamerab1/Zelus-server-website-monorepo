@@ -327,10 +327,19 @@ public enum SlayerUnlock {
 		int amount = ((option == 2) ? 1 : ((option == 3) ? 5 : 10));
 		if (ObjType.get(itemID).stackable && !player.getInventory().hasRoomFor(itemID)) {
 			player.sendMessage("Not enough space in your inventory.");
+			return; // without this the points were taken for nothing
 		} else if (!ObjType.get(itemID).stackable && player.getInventory().isFull()) {
 			player.sendMessage("Not enough space in your inventory.");
+			return;
 		}
 		amount = Math.min(amount, pts / itemPrice);
+		if (!ObjType.get(itemID).stackable) {
+			amount = Math.min(amount, player.getInventory().getFreeSlots() / Math.max(1, itemAmount)); // only charge for what fits
+			if (amount <= 0) {
+				player.sendMessage("Not enough space in your inventory.");
+				return;
+			}
+		}
 		player.getInventory().add(itemID, amount * itemAmount);
 		VarPlayerRepository.SLAYER_POINTS.set(player, pts - (amount * itemPrice));
 	}

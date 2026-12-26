@@ -423,11 +423,17 @@ public class GroundItem extends Position {
 			object.put("pickup_z", getZ());
 
 		// looting bag logic
-		if (player.getInventory().hasId(OPENED_LOOTING_BAG)) {
+		boolean useLootingBag = player.wildernessLevel > 0 && player.getInventory().hasId(OPENED_LOOTING_BAG)
+				&& !player.getLootingBag().isFull();
+		// an open bag that isn't used must not skip the space check below: a full inventory re-dropped the item each click
+		if (useLootingBag) {
 			if (!player.getLootingBag().isFull()) {
 				if (player.wildernessLevel > 0) {
 
-					if (player.getLootingBag().add(id, amount, attributes) == 0) {
+					int bagged = Math.max(0, player.getLootingBag().add(id, amount, attributes));
+					if (bagged > 0 && bagged < amount) // the pile only partly fitted: the rest used to vanish
+						player.getInventory().addOrDrop(id, amount - bagged, attributes);
+					if (bagged == 0) {
 						player.sendMessage("Not enough space in your looting bag, added item to your inventory instead.");
 						player.getInventory().addOrDrop(id, amount, attributes);
 						remove();

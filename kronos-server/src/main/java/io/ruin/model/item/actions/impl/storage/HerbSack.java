@@ -70,6 +70,7 @@ public class HerbSack {
 	private static void clearSack(Player player) {
 		player.herbSackGuamLeaf = 0;
 		player.herbSackMarrentill = 0;
+		player.herbSackTarromin = 0;
 		player.herbSackHarralander = 0;
 		player.herbSackRanarrWeed = 0;
 		player.herbSackToadflax = 0;
@@ -121,7 +122,7 @@ public class HerbSack {
 			player.sendFilteredMessage("Your herb sack cannot carry anymore " + ObjType.get(herbId).name.toLowerCase() + "s.");
 			return;
 		}
-		int minToAdd = Math.min(amount, 30 - herbSize);
+		int minToAdd = Math.min(amount, getMaxStorage(player) - herbSize);
 		int amountToAdd = Math.min(minToAdd, player.getInventory().count(herbId));
 		if (amountToAdd == 0)
 			return;
@@ -156,11 +157,11 @@ public class HerbSack {
 				if (herb == null)
 					continue;
 				int herbSize = amountStored(player, herbId);
-				if (herbSize >= 30) {
+				if (herbSize >= getMaxStorage(player)) {
 					player.sendFilteredMessage("Your herb sack cannot carry anymore " + herb.getDef().name.toLowerCase() + "s.");
 					continue;
 				}
-				int amountToAdd = Math.min(herb.count(), 30 - herbSize);
+				int amountToAdd = Math.min(herb.count(), getMaxStorage(player) - herbSize);
 				player.getInventory().remove(herb.getId(), amountToAdd);
 				incrementSackStored(player, herbId, amountToAdd);
 				added += amountToAdd;

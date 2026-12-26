@@ -125,11 +125,14 @@ public enum ItemCombining {
 		}
 		Item item = new Item(primary, 1);
 		AttributeExtensions.putAttributes(item, kit.copyOfAttributes());
-		kit.clearAttributes();
 		player.dialogue(
 			new YesNoDialogue("Are you sure you want to do this?", "Revert the item back to its normal form and get the kit back?", primary, 1, () -> {
-				player.getInventory().add(item);
+				if (kit.getContainer() != player.getInventory())
+					return;
+				// only now: clearing this before the question wiped the charges / perks of anyone who answered "No"
+				kit.clearAttributes();
 				kit.setId(revert);
+				player.getInventory().addOrDrop(item);
 				AttributeExtensions.removeUpgrades(kit);
 				new ItemDialogue().one(primary, "You remove the " + kit.getDef().name + " from the " + item.getDef().name + ".");
 			})

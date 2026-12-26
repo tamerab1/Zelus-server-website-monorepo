@@ -199,8 +199,10 @@ public class GemBag {
 				int amountToRemove = Math.min(gemSize, freeSlots);
 				if (amountToRemove == 0)
 					continue;
-				decrementGemStored(player, gemId, amountToRemove);
-				player.getBank().add(gemId, amountToRemove);
+				int banked = Math.max(0, player.getBank().add(gemId, amountToRemove)); // 0 for ultimate ironmen
+				if (banked == 0)
+					continue;
+				decrementGemStored(player, gemId, banked);
 				player.sendFilteredMessage("You empty your sack into the bank!");
 			}
 

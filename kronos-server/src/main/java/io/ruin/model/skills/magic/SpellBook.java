@@ -224,8 +224,8 @@ public enum SpellBook {
 	public static final SpellBook[] VALUES = values();
 
 	public void setActive(Player player) {
-		TabCombat.updateAutocast(player, false);
 		VarPlayerRepository.MAGIC_BOOK.set(player, ordinal());
+		TabCombat.updateAutocast(player, false); // after the switch: it restores the spell remembered for the new book
 	}
 
 	public boolean isActive(Player player) {

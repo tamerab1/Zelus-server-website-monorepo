@@ -417,7 +417,8 @@ public abstract class ItemContainerG<I extends Item> {
 		ArrayList<I> list = new ArrayList<>(ids.length);
 		i: for (int id : ids) {
 			for (I item : items) {
-				if (item != null && item.getId() == id) {
+				// free spawned items are never a material (item sets, potions): the result would be real
+				if (item != null && item.getId() == id && !io.ruin.model.content.pvppreset.SpawnedItems.isSpawned(item)) {
 					list.add(item);
 					continue i;
 				}

@@ -44,7 +44,8 @@ public class GraniteCannonball {
 				player.lock();
 				player.animate(898);
 				event.delay(2);
-				player.getInventory().remove(item.getId(), 1);
+				player.getInventory().remove(ItemID.CANNONBALL, 1);
+				player.getInventory().remove(ItemID.GRANITE_DUST, 1);
 				player.getInventory().add(ItemID.GRANITE_CANNONBALL, 1);
 				player.sendMessage("You make a granite cannonball.");
 				player.unlock();

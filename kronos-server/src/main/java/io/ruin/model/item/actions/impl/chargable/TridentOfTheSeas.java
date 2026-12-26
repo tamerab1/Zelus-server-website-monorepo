@@ -92,7 +92,8 @@ public class TridentOfTheSeas {
 					player.sendMessage("You'll need at least 3 free inventory spaces to do this.");
 					return;
 				}
-				int charges = AttributeExtensions.getCharges(item);
+				// the fully charged trident carries no charge attribute: it used to pay back nothing
+				int charges = item.getId() == FULLY_CHARGED ? 2500 : AttributeExtensions.getCharges(item);
 				for (int i = 0; i < CHARGE_ITEMS.size() - 1; i++) { // dont refund the last item
 					Item rune = CHARGE_ITEMS.get(i);
 					player.getInventory().add(rune.getId(), rune.getAmount() * charges);

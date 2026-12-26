@@ -229,6 +229,8 @@ public class DonationBoss extends NPCCombat {
 	}
 
 	private void spawnMinions() {
+		if (npc.localPlayers().isEmpty())
+			return;
 		npc.forceText("HEAL ME!");
 		attacksSinceHealer = 0;
 		int amountToSpawn = Random.get(2, npc.localPlayers().size() / 2);

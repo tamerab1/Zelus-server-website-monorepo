@@ -85,7 +85,9 @@ public class DonationCommandHandler {
 							+ newItem.getDef().name + " to your inventory!");
 					player.getInventory().add(newItem);
 				} else {
-					player.getBank().add(item.itemId, item.amount);
+					int banked = Math.max(0, player.getBank().add(item.itemId, item.amount));
+					if (banked < item.amount) // bank full too: a paid item must never vanish
+						player.getInventory().addOrDrop(item.itemId, item.amount - banked);
 					player.sendMessage("Added "
 							+ Utils.formatMoneyString(item.amount) + "x "
 							+ newItem.getDef().name + " to your bank!");

@@ -37,15 +37,13 @@ public class NightmareZoneRewards {
 
 	public static void purchaseReward(Player player, int id, int amount) {
 		NMZResource resource = NMZResource.getUpgradable(id);
-		if (resource.price * amount < 0)
-			amount = Integer.MAX_VALUE / 1000;
 		if (resource == null) {
 			player.sendMessage("This item currently cannot be purchased, if this is a mistake, please contact staff.");
 			return;
 		}
 		String name = new Item(id).getDef().name;
-		if (player.nmzRewardPoints < amount * resource.price)
-			amount = player.nmzRewardPoints / resource.price;
+		// never multiply the requested amount: price * amount overflowed an int, so a huge X-amount cost almost nothing
+		amount = Math.min(amount, player.nmzRewardPoints / resource.price);
 		if (amount <= 0) {
 			player.sendMessage("You must have at least " + NumberUtils.formatNumber(resource.price) + " NMZ Points to purchase " + name);
 			return;
@@ -56,9 +54,6 @@ public class NightmareZoneRewards {
 			player.sendMessage("You currently have no space in your inventory.");
 			return;
 		}
-		player.sendMessage("" + resource.price * amount);
-
-
 		player.nmzRewardPoints -= resource.price * amount;
 		player.getInventory().add(new Item(id, amount).note());
 		refresh(player);
@@ -75,8 +70,7 @@ public class NightmareZoneRewards {
 			return;
 		}
 		String name = new Item(id).getDef().name;
-		if (player.nmzRewardPoints < amount * benefit.price)
-			amount = player.nmzRewardPoints / benefit.price;
+		amount = Math.min(amount, player.nmzRewardPoints / benefit.price);
 		if (amount <= 0) {
 			player.sendMessage("You must have at least " + NumberUtils.formatNumber(benefit.price) + " NMZ Points to purchase " + name);
 			return;

@@ -1768,6 +1768,11 @@ public class VarPlayerRepository {
 		set(player, defaultValue);
 	}
 
+	/** The highest value this var can hold; {@link #set} resets a varbit to 0 above it. */
+	public int maxValue() {
+		return bit != null ? SHIFTS[bit.mostSigBit - bit.leastSigBit] : Integer.MAX_VALUE;
+	}
+
 	public void set(Player player, int value) {
 		if (bit != null) {
 			int varpId = bit.varpId;

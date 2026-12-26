@@ -74,7 +74,7 @@ public class GrubbyChest {
 			player.startEvent(event -> {
 				player.lock();
 				player.sendFilteredMessage("You unlock the Grubby chest with your key.");
-				grubbyKey.remove();
+				grubbyKey.remove(1);
 				player.privateSound(51);
 				player.animate(536);
 				World.startEvent(e -> {
@@ -82,13 +82,12 @@ public class GrubbyChest {
 					e.delay(2);
 					obj.setId(obj.originalId);
 				});
-				grubbyKey.setId(985);
 				if (Random.get() <= 0.004) { //1/250
 					/**
 					 * Rare loot
 					 */
 					Item loot = RARE_LOOT[Random.get(RARE_LOOT.length - 1)];
-					player.getInventory().add(loot.getId(), loot.getAmount());
+					player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 					Broadcast.GLOBAL.sendNews(Icon.YELLOW_KEY,player.getName() + " just received " + loot.getDef().descriptiveName + " from the Grubby Chest!");
 				} else {
 					/**

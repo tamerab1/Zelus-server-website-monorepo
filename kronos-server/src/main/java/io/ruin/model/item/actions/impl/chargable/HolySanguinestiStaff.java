@@ -74,8 +74,15 @@ public class HolySanguinestiStaff {
 		// from the old "how many charges?" prompt only capping against staff capacity, not the
 		// player's actual holdings against the x3 multiplier).
 		int maxRunesUsable = Math.min(runesInInventory, (MAX_CHARGES - currentCharges) * 3);
+		int staffId = staff.getId();
 		player.integerInput("How many blood runes do you want to use? (Up to " + NumberUtils.formatNumber(maxRunesUsable) + ", 3 runes per charge)", (input) -> {
-			int runesToUse = Math.min(Math.max(input, 0), maxRunesUsable);
+			if (staff.getContainer() != player.getInventory() || staff.getId() != staffId)
+				return; // the staff moved while the box was open
+			int runesToUse = Math.min(Math.max(input, 0), maxRunesUsable) / 3 * 3; // whole charges only
+			if (runesToUse == 0) {
+				player.sendMessage("You need at least 3 blood runes to add a charge.");
+				return;
+			}
 			int removed = player.getInventory().remove(ItemID.BLOOD_RUNE, runesToUse);
 			AttributeExtensions.addCharges(staff, removed / 3);
 			staff.setId(CHARGED);

@@ -46,7 +46,7 @@ public class CostumeRoomAction {
 		InterfaceHandler.register(Interface.COSTUME_INVENTORY, h -> {
 			h.actions[0] = (DefaultAction) (player, o, slot, i) -> {
 				Item item = player.getInventory().get(slot);
-				player.costumeStorage.depositCostume(player, item);
+				CostumeStorage.deposit(player, item);
 			};
 		});
 
@@ -71,11 +71,11 @@ public class CostumeRoomAction {
 			CostumeStorage.openCostumeStorage(player, FANCY_DRESS_BOX));
 
 		ItemObjectAction.register(18805, (player, item, o) ->
-			player.costumeStorage.depositCostume(player, item));
+			CostumeStorage.deposit(player, item));
 		ItemObjectAction.register(18807, (player, item, o) ->
-			player.costumeStorage.depositCostume(player, item));
+			CostumeStorage.deposit(player, item));
 		ItemObjectAction.register(18809, (player, item, o) ->
-			player.costumeStorage.depositCostume(player, item));
+			CostumeStorage.deposit(player, item));
 
 		for (Buildable b : Hotspot.FANCY_DRESS_BOX.getBuildables()) {
 			int closed = b.getBuiltObjects()[0];
@@ -83,7 +83,7 @@ public class CostumeRoomAction {
 			ObjectAction.register(closed, "open", (player, obj) -> open(player, obj, open));
 			ObjectAction.register(open, "close", (player, obj) -> close(player, obj, closed));
 			ObjectAction.register(open, "search", (player, obj) -> CostumeStorage.openCostumeStorage(player, FANCY_DRESS_BOX));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, FANCY_DRESS_BOX));
 		}
 
@@ -93,7 +93,7 @@ public class CostumeRoomAction {
 			ObjectAction.register(closed, "open", (player, obj) -> open(player, obj, open));
 			ObjectAction.register(open, "close", (player, obj) -> close(player, obj, closed));
 			ObjectAction.register(open, "search", (player, obj) -> CostumeStorage.openCostumeStorage(player, TOY_BOX));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, TOY_BOX));
 		}
 
@@ -103,7 +103,7 @@ public class CostumeRoomAction {
 			ObjectAction.register(closed, "open", (player, obj) -> open(player, obj, open));
 			ObjectAction.register(open, "close", (player, obj) -> close(player, obj, closed));
 			ObjectAction.register(open, "search", (player, obj) -> CostumeStorage.openCostumeStorage(player, ARMOUR_CASE));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, ARMOUR_CASE));
 		}
 
@@ -113,14 +113,14 @@ public class CostumeRoomAction {
 			ObjectAction.register(closed, "open", (player, obj) -> open(player, obj, open));
 			ObjectAction.register(open, "close", (player, obj) -> close(player, obj, closed));
 			ObjectAction.register(open, "search", (player, obj) -> CostumeStorage.openCostumeStorage(player, MAGIC_WARDROBE));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, MAGIC_WARDROBE));
 		}
 
 		for (Buildable b : Hotspot.CAPE_RACK.getBuildables()) {
 			int open = b.getBuiltObjects()[0];
 			ObjectAction.register(open, "search", (player, obj) -> CostumeStorage.openCostumeStorage(player, CAPE_RACK));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, CAPE_RACK));
 		}
 
@@ -129,7 +129,7 @@ public class CostumeRoomAction {
 			int open = closed + 1;
 			ObjectAction.register(closed, "open", (player, obj) -> open(player, obj, open));
 			ObjectAction.register(open, "close", (player, obj) -> close(player, obj, closed));
-			ItemObjectAction.register(open, (player, item, obj) -> player.costumeStorage.depositCostume(player, item));
+			ItemObjectAction.register(open, (player, item, obj) -> CostumeStorage.deposit(player, item));
 
 			b.setRemoveTest((player, room) -> checkStorageEmpty(player, BEGINNER_TREASURE_TRAILS, EASY_TREASURE_TRAILS, MEDIUM_TREASURE_TRAILS, HARD_TREASURE_TRAILS, ELITE_TREASURE_TRAILS, MASTER_TREASURE_TRAILS));
 		}
@@ -149,10 +149,7 @@ public class CostumeRoomAction {
 
 	private static SimpleAction depositInventory() {
 		return p -> {
-			var backpackItems = Arrays.asList(p.getInventory().getItems());
-			backpackItems.stream()
-				.filter(Objects::nonNull)
-				.forEach(item -> p.costumeStorage.depositCostume(p, item));
+			CostumeStorage.deposit(p, null); // see DEPOSITS_ENABLED
 		};
 	}
 

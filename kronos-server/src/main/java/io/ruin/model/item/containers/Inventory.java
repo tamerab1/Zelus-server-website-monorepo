@@ -71,7 +71,9 @@ public class Inventory extends ItemContainer {
 		if (attributes != null && "1".equals(attributes.get("phantom"))) {
 			return;
 		}
-		if (add(id, amount, attributes) == amount) {
+		// drop only what did not fit: a partial add (10 unstackables into 5 slots) used to drop the full amount as well
+		amount -= Math.max(0, add(id, amount, attributes));
+		if (amount <= 0) {
 			/* added normally */
 			return;
 		}

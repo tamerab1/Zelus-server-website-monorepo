@@ -378,7 +378,7 @@ public class Gamble extends ItemContainer {
 			 */
 			for (Item item : getItems()) {
 				if (item != null)
-					player.getInventory().add(item);
+					player.getInventory().addOrDrop(item);
 			}
 		} else {
 			getGambleGameManager().startGame(mode);

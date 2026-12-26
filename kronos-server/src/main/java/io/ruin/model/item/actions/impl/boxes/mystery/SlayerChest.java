@@ -400,7 +400,7 @@ public class SlayerChest {
 					player.privateSound(51);
 					player.animate(536);
 					lootTable = TIER_4;
-					player.getInventory().add(995, amount);
+					player.getInventory().addOrDrop(995, amount);
 					if (lootTable.length > 0) {
 						Item randomItem = lootTable[Random.get(lootTable.length - 1)];
 						player.getInventory().addOrDrop(randomItem.getId(), randomItem.getAmount());
@@ -432,7 +432,7 @@ public class SlayerChest {
 					player.privateSound(51);
 					player.animate(536);
 					lootTable = TIER_3;
-					player.getInventory().add(995, amount);
+					player.getInventory().addOrDrop(995, amount);
 					if (lootTable.length > 0) {
 						Item randomItem = lootTable[Random.get(lootTable.length - 1)];
 						player.getInventory().addOrDrop(randomItem.getId(), randomItem.getAmount());
@@ -454,7 +454,7 @@ public class SlayerChest {
 					player.privateSound(51);
 					player.animate(536);
 					lootTable = TIER_2;
-					player.getInventory().add(995, amount);
+					player.getInventory().addOrDrop(995, amount);
 					if (lootTable.length > 0) {
 						Item randomItem = lootTable[Random.get(lootTable.length - 1)];
 						player.getInventory().addOrDrop(randomItem.getId(), randomItem.getAmount());
@@ -476,7 +476,7 @@ public class SlayerChest {
 					player.privateSound(51);
 					player.animate(536);
 					lootTable = TIER_1;
-					player.getInventory().add(995, amount);
+					player.getInventory().addOrDrop(995, amount);
 					if (lootTable.length > 0) {
 						Item randomItem = lootTable[Random.get(lootTable.length - 1)];
 						player.getInventory().addOrDrop(randomItem.getId(), randomItem.getAmount());

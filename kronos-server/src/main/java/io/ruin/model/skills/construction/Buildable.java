@@ -791,9 +791,9 @@ public enum Buildable {
 
 	public boolean hasTools(Player player) {
 		return !isRequireTools()
-			|| (player.getInventory().contains(Tool.HAMMER, 1)
+			|| ((player.getInventory().contains(Tool.HAMMER, 1)
 			|| player.getInventory().contains(Tool.IMCANDO_HAMMER, 1)
-			|| player.getEquipment().hasId(Tool.IMCANDO_HAMMER)
+			|| player.getEquipment().hasId(Tool.IMCANDO_HAMMER))
 			&& (player.getInventory().contains(Tool.SAW, 1) || player.getInventory().contains(Tool.CRYSTAL_SAW, 1)));
 	}
 

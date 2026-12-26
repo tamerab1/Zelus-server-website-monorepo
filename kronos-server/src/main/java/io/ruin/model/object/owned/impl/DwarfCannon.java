@@ -615,7 +615,12 @@ public class DwarfCannon extends OwnedObject {
 							player.sendMessage("You already have a cannon deployed.");
 							return;
 						}
+						if (!IntStream.of(CANNON_PARTS).allMatch(player.getInventory()::contains))
+							return;
 
+						// registered from the first part on: it was only registered once built, so clicking the base
+						// again before that built a second cannon out of the same set
+						World.registerOwnedObject(cannon);
 						player.face(cannon);
 
 						cannon.getDecayTimer().start();
@@ -637,7 +642,6 @@ public class DwarfCannon extends OwnedObject {
 							player.sendMessage("You add the " + name + ".");
 							event.delay(2);
 						}
-						World.registerOwnedObject(cannon);
 						cannon.fill();
 						player.unlock();
 

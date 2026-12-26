@@ -400,6 +400,12 @@ public class SettingVariables {
 		}
 	}
 
+	/** Whether the server knows the toggle's variable: rev 241 lists newer toggles that have none here. */
+	public static boolean hasToggleVariable(Setting setting) {
+		return TOGGLE_SETTING_VARPS_RESOLVER.forStruct(setting.getStructId()) != null
+				|| TOGGLE_SETTING_VARBITS_RESOLVER.forStruct(setting.getStructId()) != null;
+	}
+
 	private static int getVariableValue(Setting setting, Player player, SettingStructResolver varps,
 			SettingStructResolver varbits) {
 		final Integer varp = varps.forStruct(setting.getStructId());

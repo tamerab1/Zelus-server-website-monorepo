@@ -56,11 +56,7 @@ public class BagFullOfGems {
 		ItemAction.registerInventory(19473, "open", BagFullOfGems::open);
 		ItemAction.registerInventory(19473, "destroy", (player, item) -> player.dialogue(
 			new YesNoDialogue("Are you sure you want to do this?", "The Bag full of gems will be destroyed.", item, () -> {
-				item.remove(1);
-				for (Item i : player.getLootingBag().getItems()) {
-					if (i != null)
-						i.remove();
-				}
+				item.remove(1); // (this also used to empty the player's looting bag)
 			})
 		));
 	}

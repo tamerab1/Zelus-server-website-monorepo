@@ -15,7 +15,12 @@ public class HunterKit extends Spell {
 
 	public static void register() {
 		ItemAction.registerInventory(11159, "open", (player, item) -> {
-			player.getInventory().remove(11159, 1);
+			if (player.getInventory().getFreeSlots() < HUNTER_KIT_TOOLS.length - 1) {
+				player.sendMessage("You need " + (HUNTER_KIT_TOOLS.length - 1) + " free inventory spaces to open the kit.");
+				return;
+			}
+			if (player.getInventory().remove(11159, 1) <= 0)
+				return;
 			for (int i = 0; i < HUNTER_KIT_TOOLS.length; i++) {
 				player.getInventory().add(HUNTER_KIT_TOOLS[i], 1);
 			}

@@ -60,6 +60,8 @@ public interface ItemNPCAction {
 	 */
 
 	static void handleAction(Player player, Item item, NPC npc) {
+		if (io.ruin.model.content.pvppreset.SpawnedItems.refuse(player, item, "used on that")) // exchanges pay out real items
+			return;
 		/**
 		 * Actions unique to the given npc.
 		 */

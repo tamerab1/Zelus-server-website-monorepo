@@ -507,7 +507,7 @@ public class Trade extends ItemContainer {
 			 */
 			for (Item item : getItems()) {
 				if (item != null)
-					player.getInventory().add(item);
+					player.getInventory().addOrDrop(item);
 			}
 		} else if (targetTrade.sigmund) {
 			/*
@@ -532,7 +532,7 @@ public class Trade extends ItemContainer {
 			 */
 			for (Item item : getItems()) {
 				if (item != null)
-					targetTrade.player.getInventory().add(item);
+					targetTrade.player.getInventory().addOrDrop(item); // never lost if the space went meanwhile
 			}
 			sendMessage("Your trade with " + targetTrade.player.getName() + " was successful.");
 			if (targetTrade.targetTrade != null && (this.getCount() > 0 || targetTrade.getCount() > 0)) {

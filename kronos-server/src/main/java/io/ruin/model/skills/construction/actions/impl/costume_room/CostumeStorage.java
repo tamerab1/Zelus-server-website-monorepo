@@ -131,7 +131,18 @@ public enum CostumeStorage {
 		return enumMap;
 	}
 
-	public void depositCostume(Player player, Item item) {
+	/** Withdrawing isn't built yet and the stored costumes are neither per player nor saved: a deposit was a deletion. */
+	private static final boolean DEPOSITS_ENABLED = false;
+
+	public static void deposit(Player player, Item item) {
+		if (!DEPOSITS_ENABLED || player.costumeStorage == null || item == null) {
+			player.sendMessage("Costume storage isn't available yet, so you keep your item.");
+			return;
+		}
+		player.costumeStorage.depositCostume(player, item);
+	}
+
+	private void depositCostume(Player player, Item item) {
 		outfits.forEach(outfit -> {
 			outfit.contents().forEach((itemId, amount) -> {
 				if (itemId == item.getId()) {

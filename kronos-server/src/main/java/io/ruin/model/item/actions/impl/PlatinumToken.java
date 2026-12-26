@@ -36,7 +36,7 @@ public class PlatinumToken {
 		int tokensAmount = coins.getAmount() / 1000;
 		int tokens = player.getInventory().count(PLATINUM_TOKENS);
 		int removeAmount = (tokensAmount * 1000);
-		if (tokens >= 2147480000 || (tokens + tokensAmount) >= Integer.MAX_VALUE) {
+		if (tokens >= 2147480000 || ((long) tokens + tokensAmount) >= Integer.MAX_VALUE) {
 			player.dialogue(new MessageDialogue("Your Platinum tokens stack is too large!"));
 			return;
 		}
@@ -49,10 +49,9 @@ public class PlatinumToken {
 		}
 
 		removeAmount = Math.min(coins.getAmount(), removeAmount);
-		player.getInventory().remove(995, removeAmount);
+		if (player.getInventory().remove(995, removeAmount) != removeAmount)
+			return;
 		player.getInventory().add(PLATINUM_TOKENS, tokensAmount);
-		System.err.println(removeAmount);
-		System.err.println(tokensAmount);
 		player.dialogue(new ItemDialogue().two(COINS_995, 13204, "The bank exchanges your coins for platinum tokens."));
 	}
 
@@ -60,6 +59,8 @@ public class PlatinumToken {
 		player.dialogue(
 			new OptionsDialogue("Exchange your platinum tokens for coins?",
 				new Option("Yes", () -> {
+					if (tokens.getContainer() != player.getInventory())
+						return;
 					Item coins = player.getInventory().findItem(COINS);
 					if (coins != null) {
 						int removeAmount = (Integer.MAX_VALUE - coins.getAmount()) / 1000;

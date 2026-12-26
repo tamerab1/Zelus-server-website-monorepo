@@ -674,21 +674,19 @@ public class CommandHandlerRegular {
 					player.sendMessage("Workers are currently starting, try again later.");
 					return true;
 				}
-				World.doCannonReclaim(player.getName(), (reclaim) -> {
+				if (!player.getInventory().hasFreeSlots(DwarfCannon.CANNON_PARTS.length)) {
+					player.sendMessage("You need " + DwarfCannon.CANNON_PARTS.length + " free inventory spaces to reclaim a cannon.");
+					return true;
+				}
+				World.claimLostCannon(player.getName(), (reclaim) -> {
 					if (reclaim) {
-						boolean hasSpace = player.getInventory().hasFreeSlots(DwarfCannon.CANNON_PARTS.length);
-						if (!hasSpace) {
-							player.sendMessage("You don't have inventory space to reclaim your cannon!");
-						} else {
-							Instant now = Instant.now();
-							player.lastCannonClaimInEpoch = now.getEpochSecond();
-							player.getInventory().addOrDrop(DwarfCannon.BARRELS, 1);
-							player.getInventory().addOrDrop(DwarfCannon.STAND, 1);
-							player.getInventory().addOrDrop(DwarfCannon.BASE, 1);
-							player.getInventory().addOrDrop(DwarfCannon.FURNACE, 1);
-							player.sendMessage("You have reclaimed your cannon!");
-							World.removeCannonReclaim(player.getName());
-						}
+						Instant now = Instant.now();
+						player.lastCannonClaimInEpoch = now.getEpochSecond();
+						player.getInventory().addOrDrop(DwarfCannon.BARRELS, 1);
+						player.getInventory().addOrDrop(DwarfCannon.STAND, 1);
+						player.getInventory().addOrDrop(DwarfCannon.BASE, 1);
+						player.getInventory().addOrDrop(DwarfCannon.FURNACE, 1);
+						player.sendMessage("You have reclaimed your cannon!");
 					} else {
 						player.sendMessage("You don't have a cannon to reclaim!");
 					}

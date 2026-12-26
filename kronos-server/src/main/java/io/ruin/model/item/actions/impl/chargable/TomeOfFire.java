@@ -62,9 +62,15 @@ public class TomeOfFire {
 			player.sendMessage("You have no pages to add to your tome.");
 			return;
 		}
-		int addAmount = Math.min(allowedAmount, burntPage.getAmount() * 20);
+		// whole pages only: topping up the last few charges used to cost no page at all
+		int pagesToAdd = Math.min(allowedAmount / 20, burntPage.getAmount());
+		if (pagesToAdd <= 0) {
+			player.sendMessage("Your tome doesn't have room for another page yet.");
+			return;
+		}
+		int addAmount = pagesToAdd * 20;
 		tomeOfFire.putAttribute(AttributeTypes.CHARGES, charges + addAmount);
-		burntPage.incrementAmount(-addAmount / 20);
+		burntPage.incrementAmount(-pagesToAdd);
 		tomeOfFire.setId(CHARGED);
 		check(player, tomeOfFire);
 	}

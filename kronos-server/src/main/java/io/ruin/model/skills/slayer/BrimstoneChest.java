@@ -69,7 +69,7 @@ public class BrimstoneChest {
 				return;
 			}
 
-			player.getInventory().add(item);
+			player.getInventory().addOrDrop(item); // a saved key frees no slot
 			World.getPlayerStream()
 					.filter(plr -> plr != player)
 					.filter(plr -> plr.getPosition().distance(player.getPosition()) < 15)

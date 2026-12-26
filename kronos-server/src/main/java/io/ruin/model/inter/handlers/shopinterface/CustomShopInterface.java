@@ -364,6 +364,8 @@ public class CustomShopInterface {
 			amount = player.getInventory().getAmount(itemId);
 		}
 
+		if (price > 0)
+			amount = Math.min(amount, Integer.MAX_VALUE / price); // the total must fit an int
 		if (amount <= 0)
 			return;
 

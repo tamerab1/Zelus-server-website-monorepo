@@ -181,6 +181,8 @@ public class WhiteOrb extends NPC {
 		// Check if the target player is not set or if the orb has passed the player
 		if (target == null) {
 			target = Random.get(this.getPosition().getRegion().players);
+			if (target == null)
+				return; // nobody left in the room
 			targetPlayerPos = target.getPosition().copy();
 			passedPlayer = false;
 		}
@@ -229,6 +231,8 @@ public class WhiteOrb extends NPC {
 	private void calculateDirection() {
 		if (target == null)
 			target = Random.get(this.getPosition().getRegion().players);
+		if (target == null)
+			return;
 		// Calculate the direction towards the player
 		int deltaX = target.getPosition().getX() - this.getPosition().getX();
 		int deltaY = target.getPosition().getY() - this.getPosition().getY();

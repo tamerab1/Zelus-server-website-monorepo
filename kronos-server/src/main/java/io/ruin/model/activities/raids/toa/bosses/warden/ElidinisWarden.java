@@ -423,6 +423,8 @@ public class ElidinisWarden extends NPCCombat {
 
 	private void launchStuckInRockSpecial() {
 		Player target = Random.get(getPlayers());
+		if (target == null)
+			return; // nobody left in the room
 		Position targetPos = target.getPosition().copy();
 		for (int i = 0; i < 3; i++)
 			World.sendGraphics(2111, 0, i * 15, targetPos);

@@ -93,6 +93,8 @@ public class CoalBag {
 			return 0;
 
 		int intercept = Math.min(Math.min(getBagSize(player) - player.baggedCoal, item.getAmount()), amount);
+		if (intercept <= 0) // negative when the bag holds more than its size (cape / rank gone): that coal was lost
+			return 0;
 		player.baggedCoal += intercept;
 		player.sendFilteredMessage("You withdraw " + intercept + " coal directly to your coal bag.");
 

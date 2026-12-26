@@ -323,8 +323,6 @@ public class Servant extends NPC {
 				player.getInventory().getAmount(COINS_995) / plank.cost), amount);
 		if (finalAmount <= 0)
 			return;
-		player.getInventory().remove(plank.woodId, finalAmount);
-		player.getInventory().remove(COINS_995, finalAmount * plank.cost);
 		startEvent(event -> {
 			state = State.FETCHING;
 			setHidden(true);
@@ -336,8 +334,17 @@ public class Servant extends NPC {
 			getMovement().teleport(player.getPosition());
 			setHidden(false);
 			getRouteFinder().routeEntity(player);
-			int toPlayer = Math.min(finalAmount, player.getInventory().getFreeSlots());
-			int toServant = finalAmount - toPlayer;
+			// taken now, not when the servant left: leaving the house (or logging out) mid-trip deleted the items
+			int made = Math.min(finalAmount, Math.min(player.getInventory().getAmount(plank.woodId),
+					player.getInventory().getAmount(COINS_995) / plank.cost));
+			if (made <= 0) {
+				startFollowing();
+				return;
+			}
+			player.getInventory().remove(plank.woodId, made);
+			player.getInventory().remove(COINS_995, made * plank.cost);
+			int toPlayer = Math.min(made, player.getInventory().getFreeSlots());
+			int toServant = made - toPlayer;
 			if (toPlayer > 0)
 				player.getInventory().add(plank.plankId, toPlayer);
 			if (toServant > 0) {
@@ -393,9 +400,10 @@ public class Servant extends NPC {
 			getMovement().teleport(player.getPosition());
 			setHidden(false);
 			getRouteFinder().routeEntity(player);
-			player.getBank().remove(id, finalAmount);
-			int toPlayer = Math.min(finalAmount, player.getInventory().getFreeSlots());
-			int toServant = finalAmount - toPlayer;
+			// only what the bank still holds: withdrawing it during the trip paid it out twice
+			int fetched = player.getBank().remove(id, finalAmount);
+			int toPlayer = Math.min(fetched, player.getInventory().getFreeSlots());
+			int toServant = fetched - toPlayer;
 			if (toPlayer > 0)
 				player.getInventory().add(id, toPlayer);
 			if (toServant > 0) {
@@ -421,7 +429,6 @@ public class Servant extends NPC {
 			return;
 		}
 		int finalAmount = amount;
-		player.getInventory().remove(id, amount);
 		addEvent(event -> {
 			state = State.FETCHING;
 			setHidden(true);
@@ -433,8 +440,10 @@ public class Servant extends NPC {
 			getMovement().teleport(player.getPosition());
 			setHidden(false);
 			getRouteFinder().routeEntity(player);
-			int deposited = player.getBank().add(id, finalAmount);
-			int toServant = finalAmount - deposited;
+			// taken now, not when the servant left: leaving the house (or logging out) mid-trip deleted the items
+			int taken = player.getInventory().remove(id, finalAmount);
+			int deposited = taken <= 0 ? 0 : Math.max(0, player.getBank().add(ObjType.unnotedId(id), taken));
+			int toServant = taken - deposited;
 			if (toServant > 0) {
 				getInventory().add(id, toServant);
 				player.dialogue(new NPCDialogue(getId(), getDefinition().getBankFullLine()));
@@ -453,7 +462,8 @@ public class Servant extends NPC {
 		int finalAmount =
 				Math.min(getDefinition().getItemCapacity(), Math.min(player.getInventory().getAmount(item.getId()), amount));
 		final int id = item.getDef().fromNote().id;
-		player.getInventory().remove(item.getId(), finalAmount);
+		if (finalAmount <= 0)
+			return;
 		addEvent(event -> {
 			state = State.FETCHING;
 			setHidden(true);
@@ -465,8 +475,10 @@ public class Servant extends NPC {
 			getMovement().teleport(player.getPosition());
 			setHidden(false);
 			getRouteFinder().routeEntity(player);
-			int toPlayer = Math.min(finalAmount, player.getInventory().getFreeSlots());
-			int toServant = finalAmount - toPlayer;
+			// taken now, not when the servant left: leaving the house (or logging out) mid-trip deleted the items
+			int taken = player.getInventory().remove(item.getId(), finalAmount);
+			int toPlayer = Math.min(taken, player.getInventory().getFreeSlots());
+			int toServant = taken - toPlayer;
 			if (toPlayer > 0)
 				player.getInventory().add(id, toPlayer);
 			if (toServant > 0) {
@@ -475,7 +487,7 @@ public class Servant extends NPC {
 			}
 			save.incrementActions();
 			save.setLastAction(ServantAction.UNNOTE);
-			save.setLastActionItemId(id);
+			save.setLastActionItemId(item.getId()); // the note: "repeat last task" did nothing with the plain item
 			save.setLastActionItemAmount(finalAmount);
 			startFollowing();
 		});

@@ -46,11 +46,10 @@ public class AccursedSceptre {
 				hit.boostDamage(1.5);
 				int charges = AttributeExtensions.getCharges(item);
 				if (charges <= 0) {
-					item.setId(UNCHARGED);
+					item.setId(item.getId() == CHARGED_A ? UNCHARGED_A : UNCHARGED);
 					player.sendMessage(Color.DARK_RED.wrap("Your weapon has run out of revenant ether!"));
 				}
-				charges--;
-				item.putAttribute(AttributeTypes.CHARGES, charges);
+				item.putAttribute(AttributeTypes.CHARGES, Math.max(0, charges - 1));
 			}
 		});
 		ObjType.get(CHARGED).addPreTargetDefendListener((player, item, hit, target) -> {
@@ -59,11 +58,10 @@ public class AccursedSceptre {
 				hit.boostDamage(1.5);
 				int charges = AttributeExtensions.getCharges(item);
 				if (charges <= 0) {
-					item.setId(UNCHARGED);
+					item.setId(item.getId() == CHARGED_A ? UNCHARGED_A : UNCHARGED);
 					player.sendMessage(Color.DARK_RED.wrap("Your weapon has run out of revenant ether!"));
 				}
-				charges--;
-				item.putAttribute(AttributeTypes.CHARGES, charges);
+				item.putAttribute(AttributeTypes.CHARGES, Math.max(0, charges - 1));
 			}
 		});
 	}
@@ -101,7 +99,7 @@ public class AccursedSceptre {
 		etherItem.incrementAmount(-addAmount);
 		AttributeExtensions.addCharges(sceptre, addAmount);
 		etherAmount = AttributeExtensions.getCharges(sceptre);
-		sceptre.setId(CHARGED);
+		sceptre.setId(sceptre.getId() == CHARGED_A || sceptre.getId() == UNCHARGED_A ? CHARGED_A : CHARGED); // keep the form
 		if (etherAmount == 0)
 			player.sendMessage("You use 1000 ether to activate the weapon.");
 		player.sendMessage("You add a further " + (etherAmount == 0 ? addAmount - ACTIVATION_AMOUNT : addAmount)
@@ -113,7 +111,7 @@ public class AccursedSceptre {
 			int etherAmount = AttributeExtensions.getCharges(sceptre);
 			player.getInventory().add(REVENANT_ETHER, etherAmount);
 			AttributeExtensions.setCharges(sceptre, 0);
-			sceptre.setId(UNCHARGED);
+			sceptre.setId(sceptre.getId() == CHARGED_A ? UNCHARGED_A : UNCHARGED);
 		}));
 	}
 

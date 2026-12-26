@@ -149,6 +149,8 @@ public class YowlingYetiCombat extends NPCCombat {
 
 	private void spawnMinions() {
 		attacksSinceHealer = 0;
+		if (npc.localPlayers().isEmpty())
+			return;
 		npc.animate(5723);
 		int amountToSpawn = Random.get(2, npc.localPlayers().size() / 2);
 		while (amountToSpawn > 0) {

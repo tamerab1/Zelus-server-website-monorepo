@@ -65,7 +65,7 @@ public class DeathStorage extends ItemContainer {
 				new OptionsDialogue("Would you like to deposit more coins?",
 					new Option("Yes!", () -> {
 						player.integerInput("How much would you like to deposit?", amount -> {
-							if (VarPlayerRepository.SACRIFICE_ITEM_PRICE.get(player) + amount > 2_147_483_000) {
+							if ((long) VarPlayerRepository.SACRIFICE_ITEM_PRICE.get(player) + Math.min(amount, player.getInventory().count(995)) > 2_147_483_000L) {
 								player.sendMessage(Color.RED, "[DEATH COFFER] You can't deposit that amount!");
 							} else {
 								if (player.getInventory().count(995) < amount) {

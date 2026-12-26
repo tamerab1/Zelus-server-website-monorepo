@@ -426,7 +426,9 @@ public class Equipment extends ItemContainer {
 			player.recentlyEquipped.delay(1);
 			// player.resetAnimation();
 		}
-		player.closeDialogue();
+		// also drops an open "Enter amount" box: swapping reuses the clicked Item object for the item that came OFF, so an
+		// amount answered afterwards acted on the wrong item (a charge prompt turned any weapon into a charged staff)
+		player.closeChatbox(false);
 	}
 
 	public boolean unequip(Item equipped) {

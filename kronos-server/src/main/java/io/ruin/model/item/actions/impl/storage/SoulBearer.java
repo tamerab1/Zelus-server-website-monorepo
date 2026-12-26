@@ -49,7 +49,7 @@ public class SoulBearer {
 	public void unchargeSoulbearer(Player player, Item item) {
 		if (player.getSoulBearer().charges > 0) {
 			player.dialogue(new YesNoDialogue("Are you sure you want to uncharge it?", "You will only get 80% of the runes back.", item, () -> {
-				player.getInventory().add(ItemID.DEATH_RUNE, (int) (player.getSoulBearer().charges * 0.8));
+				player.getInventory().add(ItemID.BLOOD_RUNE, (int) (player.getSoulBearer().charges * 0.8));
 				player.getInventory().add(ItemID.SOUL_RUNE, (int) (player.getSoulBearer().charges * 0.8));
 				player.getSoulBearer().charges = 0;
 				player.sendMessage("You uncharge your soul bearer.");

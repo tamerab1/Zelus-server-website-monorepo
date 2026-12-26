@@ -36,6 +36,8 @@ public class RevenantMaledictus extends NPCCombat {
 
 	@Override
 	public boolean attack() {
+		if (npc.localPlayers().isEmpty())
+			return false; // nobody in view (crashed 17x on prod, 2026-12-25)
 		if (Random.get(0, 1) == 0)
 			standardAttack();
 		else if (Random.get(0, 1) == 0) {

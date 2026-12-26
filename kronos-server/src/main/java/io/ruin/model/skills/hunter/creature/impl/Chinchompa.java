@@ -43,7 +43,8 @@ public class Chinchompa extends Creature {
 
 	@Override
 	public List<Item> getLoot() {
-		return loot;
+		// copies: a perk owner's bigger catch was written into this shared list, for every player after them
+		return loot.stream().map(Item::copy).collect(java.util.stream.Collectors.toList());
 	}
 
 	@Override

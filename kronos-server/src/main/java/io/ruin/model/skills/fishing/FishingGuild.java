@@ -149,7 +149,11 @@ public class FishingGuild {
 				new NPCDialogue(npc, "I can give you " + ("a shark") + " for every 40 minnows that you give me. How many " + fishName + " would you like?"),
 				new ActionDialogue(() -> player.integerInput("How many " + fishName + " would you like? (0 - " + max + ")", amt -> {
 					int exchange = Math.min(amt, max);
-					minnows.remove(exchange * 40);
+					// paid by what is really taken: the stack may have moved since the question was asked
+					exchange = Math.min(exchange, player.getInventory().getAmount(21356) / 40);
+					if (exchange <= 0 || !player.getInventory().hasRoomFor(384, exchange))
+						return;
+					player.getInventory().remove(21356, exchange * 40);
 					player.getInventory().add(384, exchange);
 					player.dialogue(new MessageDialogue("You trade in " + exchange * 40 + " minnows for " + exchange + " sharks."));
 				}))

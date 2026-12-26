@@ -43,14 +43,14 @@ public class TumekensShadow {
 
 	public static void uncharge(Player player, Item staff) {
 		int charges = AttributeExtensions.getCharges(staff);
-		player.dialogue(new OptionsDialogue(Color.DARK_RED.wrap("Uncharge your staff for all its charges? (regaining " + NumberUtils.formatNumber(charges * 3) + " blood runes)."),
+		player.dialogue(new OptionsDialogue(Color.DARK_RED.wrap("Uncharge your staff for all its charges? (regaining " + NumberUtils.formatNumber(charges * 2) + " soul and " + NumberUtils.formatNumber(charges * 5) + " chaos runes)."),
 			new Option("Proceed.", () -> {
 				player.getInventory().add(ItemID.SOUL_RUNE, charges * 2);
 				player.getInventory().add(ItemID.CHAOS_RUNE, charges * 5);
 				AttributeExtensions.setCharges(staff, 0);
 				staff.setId(UNCHARGED);
 				player.dialogue(new ItemDialogue().one(CHARGED, "You uncharge your Tumeken's shadow, regaining " +
-					NumberUtils.formatNumber(charges * 3) + " blood runes in the process."));
+					NumberUtils.formatNumber(charges * 2) + " soul and " + NumberUtils.formatNumber(charges * 5) + " chaos runes in the process."));
 			}),
 			new Option("Cancel.", Player::closeDialogue)
 		));
@@ -102,16 +102,18 @@ public class TumekensShadow {
 	}
 
 	private static void wield(Player player, Item item) {
-		player.sendMessage("Your Tumeken's shadow has no charges! You can use blood runes to power the staff.");
+		player.sendMessage("Your Tumeken's shadow has no charges! You can use soul and chaos runes to power the staff.");
 	}
 
 	public static void register() {
 
-		ItemItemAction.register(UNCHARGED, ItemID.BLOOD_RUNE, TumekensShadow::charge);
+		for (int rune : new int[]{ItemID.SOUL_RUNE, ItemID.CHAOS_RUNE}) {
+			ItemItemAction.register(UNCHARGED, rune, TumekensShadow::charge);
+			ItemItemAction.register(CHARGED, rune, TumekensShadow::charge);
+		}
 		ItemAction.registerInventory(UNCHARGED, "charge", TumekensShadow::charge);
 		ItemAction.registerInventory(UNCHARGED, "wield", TumekensShadow::wield);
 
-		ItemItemAction.register(CHARGED, ItemID.BLOOD_RUNE, TumekensShadow::charge);
 		ItemAction.registerInventory(CHARGED, "charge", TumekensShadow::charge);
 		ItemAction.registerEquipment(CHARGED, "check", TumekensShadow::check);
 		ItemAction.registerInventory(CHARGED, "check", TumekensShadow::check);

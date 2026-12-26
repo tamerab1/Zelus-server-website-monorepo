@@ -244,6 +244,10 @@ public class SettingsInterface {
 			}
 		}
 
+		if (!SettingVariables.hasToggleVariable(setting)) {
+			player.sendMessage("That setting isn't available on Karn.");
+			return;
+		}
 		var currentValue = SettingVariables.getVariableValue(setting, player);
 		SettingVariables.setVariableValue(setting, player, currentValue == 1 ? 0 : 1);
 	}
@@ -286,7 +290,8 @@ public class SettingsInterface {
 			case SettingStructs.CLEAR_YOUR_HIGHLIGHTED_TILES_STRUCT_ID:
 			case SettingStructs.RESET_INTERFACE_SCALING_STRUCT_ID:
 			case SettingStructs.RESTORE_MINIMAP_ZOOM_STRUCT_ID:
-				throw new IllegalStateException("Enhanced client not supported.");
+				player.sendMessage("That setting isn't available on Karn.");
+				break;
 			case SettingStructs.RESTORE_DEFAULT_KEYBINDS_STRUCT_ID:
 				promptDefaultKeybinds(player);
 				break;

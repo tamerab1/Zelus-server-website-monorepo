@@ -510,6 +510,21 @@ public class World extends EventWorker {
 		});
 	}
 
+	/**
+	 * Takes the lost cannon out of the database and reports whether there was one. One DELETE instead of a check now and
+	 * a delete later: two quick ::reclaimcannon both passed the check and both paid out.
+	 */
+	public static void claimLostCannon(String userName, Consumer<Boolean> consumer) {
+		Server.gameDb.execute(connection -> {
+			boolean claimed;
+			try (PreparedStatement statement = connection.prepareStatement("DELETE FROM lost_cannons WHERE user_name = ?")) {
+				statement.setString(1, userName);
+				claimed = statement.executeUpdate() > 0;
+			}
+			Server.worker.execute(() -> consumer.accept(claimed));
+		});
+	}
+
 	public static void removeCannonReclaim(String userName) {
 		Server.gameDb.execute(connection -> {
 			PreparedStatement statement = connection.prepareStatement("DELETE FROM lost_cannons WHERE user_name = ?");

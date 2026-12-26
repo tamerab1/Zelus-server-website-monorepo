@@ -68,15 +68,14 @@ public class PvmPointStore extends NewShop {
             player.sendMessage("The PVM Point Shop is exclusive to PVM Mode accounts.");
             return false;
         }
-        int cost = item.getCost() * amount;
-        if (player.PvmPoints < cost) {
+        // long: a big enough amount overflowed the price
+        if (player.PvmPoints < (long) item.getCost() * amount) {
             int canAfford = player.PvmPoints / item.getCost();
             if (canAfford == 0) {
                 player.sendMessage("You don't have enough PVM points to buy this item.");
                 return false;
             }
             amount = canAfford;
-            cost = item.getCost() * amount;
             player.sendMessage("You can only afford " + amount + " of that item.");
         }
         for (int i = 0; i < amount; i++) {

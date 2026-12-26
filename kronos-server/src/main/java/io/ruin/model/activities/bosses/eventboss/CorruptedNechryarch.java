@@ -64,8 +64,10 @@ public class CorruptedNechryarch extends NPCCombat {
 		npc.startEvent(event -> {
 			List<Player> targets = npc.localPlayers();
 			Position lastAcidPos = npc.getPosition();
-			for (int cycle = 0; cycle < (target.getSize() > 1 ? 2 : 1); cycle++) {
+			for (int cycle = 0; cycle < (targets.size() > 1 ? 2 : 1); cycle++) {
 				Player random = Random.get(targets);
+				if (random == null)
+					break; // everyone left
 				int duration = ACID_PROJECTILE.send(lastAcidPos, random.getPosition());
 				lastAcidPos = random.getPosition().copy();
 				int delay = ((duration * 25) / 600) - 1;

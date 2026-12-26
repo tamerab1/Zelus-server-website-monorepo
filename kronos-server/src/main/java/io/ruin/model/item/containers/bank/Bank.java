@@ -520,7 +520,7 @@ public class Bank extends ItemContainerG<BankItem> {
 		long total = ((long) amount + (long) amountInInv);
 
 		if (total > Integer.MAX_VALUE) {
-			amount -= amountInInv;
+			amount = Integer.MAX_VALUE - amountInInv;
 		}
 
 		if (item.getId() == BLANK_ID) {

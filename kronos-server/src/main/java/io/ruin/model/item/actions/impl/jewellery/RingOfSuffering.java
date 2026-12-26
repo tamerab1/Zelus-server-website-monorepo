@@ -100,12 +100,15 @@ public enum RingOfSuffering {
 				ringOfSuffering.setId(chargedId);
 			AttributeExtensions.setCharges(ringOfSuffering, sufferingCharges + amountToCharge);
 			player.sendFilteredMessage("<col=007f00>You load your ring with 1 ring of recoil. It now has "
-				+ NumberUtils.formatNumber(sufferingCharges) + " recoil charges.");
+				+ NumberUtils.formatNumber(sufferingCharges + amountToCharge) + " recoil charges.");
 		} else {
 			/* if the player has more than one ring we.. */
+			int ringId = ringOfSuffering.getId();
 			player.integerInput("How many rings do you want to use?", amt -> {
 				if (amt <= 0)
 					return;
+				if (ringOfSuffering.getContainer() != player.getInventory() || ringOfSuffering.getId() != ringId)
+					return; // the ring moved while the box was open
 				int amountRequested = (int) Math.min(amountToCharge, Math.min(Integer.MAX_VALUE, amt * 40D));
 				int ringsToRemove = amountRequested / 40;
 				Item noted = player.getInventory().findItem(2551);

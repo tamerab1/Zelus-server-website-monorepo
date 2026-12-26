@@ -384,10 +384,11 @@ public class Vorkath extends NPCCombat {
 		int delay = ICE_PROJECTILE.send(npc, target);
 		target.graphics(369, 0, delay);
 		target.freeze(15, npc);
-		Position pos = Random.get(npc.getPosition().area(7, position -> position.getTile().clipping == 0
+		Position freePos = Random.get(npc.getPosition().area(7, position -> position.getTile().clipping == 0
 				&& position.isWithinDistance(target.getPosition(), 10)
 				&& !position.isWithinDistance(target.getPosition(), 2)
 				&& npc.getSpawnPosition().getY() - position.getY() <= 8));
+		Position pos = freePos != null ? freePos : target.getPosition().copy(); // no free tile matched
 		ZOMBIE_SPAWN_PROJECTILE.send(npc, pos.getX(), pos.getY());
 		npc.addEvent(event -> {
 			final Entity entity = target;

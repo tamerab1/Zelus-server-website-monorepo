@@ -257,7 +257,7 @@ public enum Potion {
 		HashMap<Potion, Decant> potions = new HashMap<>();
 		HashMap<Potion, Decant> notedPotions = new HashMap<>();
 		for (Item item : player.getInventory().getItems()) {
-			if (item == null)
+			if (item == null || item.hasAttributes()) // free spawned potions came back as real ones
 				continue;
 			boolean noted = false;
 			ObjType def = item.getDef();
@@ -265,7 +265,7 @@ public enum Potion {
 				noted = true;
 				def = def.fromNote();
 			}
-			if (def.potion == null || def.potionDoses == dosage) {
+			if (def.potion == null || def.potionDoses == dosage || Arrays.stream(def.potion.vialIds).anyMatch(id -> id == 0)) {
 				/* ignore this item */
 				continue;
 			}
@@ -413,7 +413,7 @@ public enum Potion {
 						continue;
 					}
 				} else if (nameLower.equals(potion.potionName)) { // no multi-dose (like weapon poison)
-					if (def.id < potion.vialIds[2]) {
+					if (potion.vialIds[2] == 0 || def.id < potion.vialIds[2]) { // was never true: mixing weapon poison gave item 0
 						def.potion = potion;
 						def.potionDoses = 1;
 						potion.vialIds[2] = def.id;

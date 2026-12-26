@@ -458,6 +458,12 @@ public class PlayerCombat extends Combat {
 		if (target == null || !player.getRouteFinder().targetRoute.withinDistance)
 			return;
 
+		// the route check above can be a tick old: if either side just teleported, the shot would cross the map
+		if (getChebyshevDistance(player, target) > 64) {
+			reset();
+			return;
+		}
+
 		if (target.isNpc() && target.npc.ownerId != -1) {
 			if (target.npc.ownerId != player.getUserId()) {
 				player.sendMessage("This isn't spawned for you.");
@@ -911,7 +917,7 @@ public class PlayerCombat extends Combat {
 		boolean invalidAttackSet = weaponType.attackSets[newSetIndex] == null;
 		attackSet = weaponType.attackSets[invalidAttackSet ? 0 : newSetIndex];
 		VarPlayerRepository.ATTACK_SET.set(player, invalidAttackSet ? 0 : newSetIndex);
-		TabCombat.resetAutocast(player);
+		TabCombat.cancelAutocast(player); // choosing an attack style stops autocasting
 	}
 
 	@Override

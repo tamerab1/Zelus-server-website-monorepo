@@ -68,6 +68,12 @@ public class ToolStorage {
 				return player.getFarming().getStorage().emptyBottomlessBucket ? 1 : 2;
 			}
 
+			/** get() reports a filled bucket as 2, so the default "get - 1" left one behind on every withdrawal. */
+			@Override
+			public void update(Player player, int amount) {
+				VarPlayerRepository.STORAGE_BOTTOMLESS_COMPOST.set(player, amount > 0 ? 1 : 0);
+			}
+
 			@Override
 			public boolean accept(int item) {
 				return item == 22994 || item == 22997;
@@ -251,7 +257,7 @@ public class ToolStorage {
 			for (Item item : player.getInventory().getItems()) {
 				if (item == null)
 					continue;
-				if (tool.accept(item.getId()) || tool.accept(item.getId() + 1)) {
+				if (tool.accept(item.getId())) { // (also took the item one id below the tool, whatever that was)
 					item.remove();
 					tool.onDeposit(player, item.getId());
 					tool.update(player, 1);
@@ -276,8 +282,12 @@ public class ToolStorage {
 	}
 
 	private int getMaxAmount(Tool tool) {
-		if (tool == Tool.EMPTY_BUCKET || tool == Tool.COMPOST || tool == Tool.SUPERCOMPOST || tool == Tool.ULTRACOMPOST || tool == Tool.PLANT_CURE)
+		if (tool == Tool.EMPTY_BUCKET)
+			return 255; // 5 + 3 bits: anything above wrapped around and was lost
+		if (tool == Tool.COMPOST || tool == Tool.SUPERCOMPOST)
 			return 1000;
+		if (tool == Tool.ULTRACOMPOST || tool == Tool.PLANT_CURE)
+			return Math.min(1000, tool.config.maxValue());
 //        if (tool == Tool.RAKE || tool == Tool.SEED_DIBBER || tool == Tool.SPADE || tool == Tool.SECATEURS || tool == Tool.GARDENING_TROWEL) // TODO Find correct Varpbit
 //            return 100;
 		return 1;

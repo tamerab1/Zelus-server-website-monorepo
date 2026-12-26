@@ -181,7 +181,11 @@ public class TargetSpell extends Spell {
 		this.castCheck = castCheck;
 	}
 
+	/** Slot in AUTOCASTS (0 = cannot be autocast). Compare this, not the object: Great Olm makes its own copies. */
+	public int autocastSlot;
+
 	public void setAutoCast(int index) {
+		autocastSlot = index;
 		AUTOCASTS[index] = this;
 	}
 
