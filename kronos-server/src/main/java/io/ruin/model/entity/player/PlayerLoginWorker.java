@@ -128,7 +128,7 @@ public final class PlayerLoginWorker implements Runnable {
 
 					if (World.updating && !resultPlayer.isAdmin()) {
 						deny(Response.WORLD_DOWN, login);
-						return;
+						continue;
 					}
 
 					if (!isPasswordValid(resultPlayer, info.password)) {
