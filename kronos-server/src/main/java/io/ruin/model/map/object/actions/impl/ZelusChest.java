@@ -145,7 +145,8 @@ public class ZelusChest {
 				player.graphics(111, 92, 0);
 				player.publicSound(200);
 				e.delay(3);
-				player.getMovement().teleport(3083, 3486, 0);
+				player.getMovement().teleport(3092, 3505, 0); // right in front of the Karn chest (3092,3506)
+				player.face(io.ruin.model.map.Direction.NORTH);
 			});
 		});
 	}
