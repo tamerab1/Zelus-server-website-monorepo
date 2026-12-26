@@ -43,7 +43,7 @@ SQLALCHEMY_DATABASE_URL = (
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
     pool_pre_ping=True,    # detect and discard stale connections before use
-    pool_recycle=3600,     # recycle connections every hour (MySQL drops idle ones)
+    pool_recycle=600,     # Docker Swarm silently drops connections idle for 15 minutes
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

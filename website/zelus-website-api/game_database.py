@@ -31,7 +31,7 @@ GAME_DB_URL = f"mysql+pymysql://{_db_user}:{_db_pass}@{_host}:3306/{_db_name}"
 game_engine = create_engine(
     GAME_DB_URL,
     pool_pre_ping=True,       # detect stale connections before using them
-    pool_recycle=3600,        # recycle connections every hour (MariaDB drops idle ones)
+    pool_recycle=600,        # Docker Swarm silently drops connections idle for 15 minutes
 )
 GameSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=game_engine)
 GameBase = declarative_base()

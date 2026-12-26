@@ -26,11 +26,11 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 import models
-from database import engine, get_db
+from database import SessionLocal, engine, get_db
 from game_database import (
     HISCORE_SORT_COLUMNS,
+    GameSessionLocal,
     HiscoreUser,
-    get_game_db,
 )
 from net_utils import get_real_client_ip
 from routers import checkout as checkout_router_module
@@ -131,13 +131,13 @@ def _game_username_exists(username: str) -> bool:
     norm = username.strip().lower()
     # 1 — MariaDB hs_users
     try:
-        gdb = next(get_game_db())
-        from sqlalchemy import func as sa_func
-        exists = gdb.query(HiscoreUser).filter(
-            sa_func.lower(HiscoreUser.username) == norm
-        ).first()
-        if exists:
-            return True
+        with GameSessionLocal() as gdb:
+            from sqlalchemy import func as sa_func
+            exists = gdb.query(HiscoreUser).filter(
+                sa_func.lower(HiscoreUser.username) == norm
+            ).first()
+            if exists:
+                return True
     except Exception:
         pass
     # 2 — JSON save files fallback
@@ -172,11 +172,11 @@ def _count_online_players() -> int | None:
     """
     # 1 — MariaDB online_characters table
     try:
-        gdb = next(get_game_db())
-        from sqlalchemy import text as sa_text
-        result = gdb.execute(sa_text("SELECT COUNT(*) FROM online_characters")).scalar()
-        if result is not None:
-            return int(result)
+        with GameSessionLocal() as gdb:
+            from sqlalchemy import text as sa_text
+            result = gdb.execute(sa_text("SELECT COUNT(*) FROM online_characters")).scalar()
+            if result is not None:
+                return int(result)
     except Exception:
         pass
     # 2 — JSON save file sessions fallback
@@ -572,46 +572,46 @@ def livefeed(limit: int = 12, db: Session = Depends(get_db)):
 
     # ── 3. Game DB native tables (pklog + drop_log) ───────────────────────────
     try:
-        gdb    = next(get_game_db())
-        events = []
+        with GameSessionLocal() as gdb:
+            events = []
 
-        # NR 288 PK log
-        try:
-            kills = gdb.execute(sa_text(
-                "SELECT killer, victim, time FROM pklog ORDER BY time DESC LIMIT 8"
-            )).fetchall()
-            for row in kills:
-                ts = row[2].isoformat() if hasattr(row[2], 'isoformat') else str(row[2])
-                events.append({
-                    "id":        f"pk_{row[0]}_{ts}",
-                    "type":      "pvp_kill",
-                    "timestamp": ts,
-                    "message":   f"{row[0]} slew {row[1]} in the Wilderness.",
-                })
-        except Exception:
-            pass
+            # NR 288 PK log
+            try:
+                kills = gdb.execute(sa_text(
+                    "SELECT killer, victim, time FROM pklog ORDER BY time DESC LIMIT 8"
+                )).fetchall()
+                for row in kills:
+                    ts = row[2].isoformat() if hasattr(row[2], 'isoformat') else str(row[2])
+                    events.append({
+                        "id":        f"pk_{row[0]}_{ts}",
+                        "type":      "pvp_kill",
+                        "timestamp": ts,
+                        "message":   f"{row[0]} slew {row[1]} in the Wilderness.",
+                    })
+            except Exception:
+                pass
 
-        # NR 288 rare drop log (only items worth 1M+ gp)
-        try:
-            drops = gdb.execute(sa_text(
-                "SELECT username, item_name, item_value, timestamp "
-                "FROM drop_log WHERE item_value >= 1000000 "
-                "ORDER BY timestamp DESC LIMIT 8"
-            )).fetchall()
-            for row in drops:
-                ts = row[3].isoformat() if hasattr(row[3], 'isoformat') else str(row[3])
-                events.append({
-                    "id":        f"drop_{row[0]}_{ts}",
-                    "type":      "rare_drop",
-                    "timestamp": ts,
-                    "message":   f"{row[0]} received {row[1]} ({int(row[2] or 0):,} gp)!",
-                })
-        except Exception:
-            pass
+            # NR 288 rare drop log (only items worth 1M+ gp)
+            try:
+                drops = gdb.execute(sa_text(
+                    "SELECT username, item_name, item_value, timestamp "
+                    "FROM drop_log WHERE item_value >= 1000000 "
+                    "ORDER BY timestamp DESC LIMIT 8"
+                )).fetchall()
+                for row in drops:
+                    ts = row[3].isoformat() if hasattr(row[3], 'isoformat') else str(row[3])
+                    events.append({
+                        "id":        f"drop_{row[0]}_{ts}",
+                        "type":      "rare_drop",
+                        "timestamp": ts,
+                        "message":   f"{row[0]} received {row[1]} ({int(row[2] or 0):,} gp)!",
+                    })
+            except Exception:
+                pass
 
-        if events:
-            events.sort(key=lambda e: e['timestamp'], reverse=True)
-            return {"events": events[:limit], "source": "game_db"}
+            if events:
+                events.sort(key=lambda e: e['timestamp'], reverse=True)
+                return {"events": events[:limit], "source": "game_db"}
 
     except Exception:
         pass
@@ -629,8 +629,8 @@ def debug_hiscores(db: Session = Depends(get_db)):
     game_status = "ok"
     game_rows   = 0
     try:
-        gdb       = next(get_game_db())
-        game_rows = gdb.query(HiscoreUser).count()
+        with GameSessionLocal() as gdb:
+            game_rows = gdb.query(HiscoreUser).count()
     except Exception as e:
         game_status = str(e)
 
@@ -765,17 +765,17 @@ def get_hiscores(
 
     # 1 — Game MariaDB
     try:
-        gdb   = next(get_game_db())
-        query = gdb.query(HiscoreUser)
-        if mode_ordinal is not None:
-            query = query.filter(HiscoreUser.mode == mode_ordinal)
-        if difficulty_ordinal is not None:
-            query = query.filter(HiscoreUser.difficulty == difficulty_ordinal)
-        query = query.filter(~sa_func.lower(HiscoreUser.username).in_(HIGHSCORE_BLACKLIST))
-        rows = query.order_by(sort_col.desc()).limit(limit).all()
-        # Launch 2026-12-24: a reachable game DB is the answer even when it is empty (right after the launch
-        # wipe); falling through to the save files listed archived/owner characters.
-        return [_build_hiscore_row(r) for r in rows]
+        with GameSessionLocal() as gdb:
+            query = gdb.query(HiscoreUser)
+            if mode_ordinal is not None:
+                query = query.filter(HiscoreUser.mode == mode_ordinal)
+            if difficulty_ordinal is not None:
+                query = query.filter(HiscoreUser.difficulty == difficulty_ordinal)
+            query = query.filter(~sa_func.lower(HiscoreUser.username).in_(HIGHSCORE_BLACKLIST))
+            rows = query.order_by(sort_col.desc()).limit(limit).all()
+            # Launch 2026-12-24: a reachable game DB is the answer even when it is empty (right after the launch
+            # wipe); falling through to the save files listed archived/owner characters.
+            return [_build_hiscore_row(r) for r in rows]
     except Exception as e:
         log.warning("Game DB unavailable for hiscores: %s", e)
 
@@ -791,47 +791,47 @@ def get_hiscores(
 
     # 3 — Local PostgreSQL fallback
     try:
-        local_db = next(get_db())
-        rows = (
-            local_db.query(models.User.username, models.UserSkillStat)
-            .join(models.UserSkillStat, models.User.id == models.UserSkillStat.user_id)
-            .order_by(models.UserSkillStat.total_level.desc())
-            .limit(limit)
-            .all()
-        )
-        return [
-            {
-                "username":         u,
-                "total_level":      s.total_level      or 0,
-                "total_experience": s.total_experience or 0,
-                "attack_xp":        s.attack_xp        or 0,
-                "defence_xp":       s.defence_xp       or 0,
-                "strength_xp":      s.strength_xp      or 0,
-                "hitpoints_xp":     s.hitpoints_xp     or 0,
-                "ranged_xp":        s.ranged_xp        or 0,
-                "prayer_xp":        s.prayer_xp        or 0,
-                "magic_xp":         s.magic_xp         or 0,
-                "cooking_xp":       s.cooking_xp       or 0,
-                "woodcutting_xp":   s.woodcutting_xp   or 0,
-                "fletching_xp":     s.fletching_xp     or 0,
-                "fishing_xp":       s.fishing_xp       or 0,
-                "firemaking_xp":    s.firemaking_xp    or 0,
-                "crafting_xp":      s.crafting_xp      or 0,
-                "smithing_xp":      s.smithing_xp      or 0,
-                "mining_xp":        s.mining_xp        or 0,
-                "herblore_xp":      s.herblore_xp      or 0,
-                "agility_xp":       s.agility_xp       or 0,
-                "thieving_xp":      s.thieving_xp      or 0,
-                "slayer_xp":        s.slayer_xp        or 0,
-                "farming_xp":       s.farming_xp       or 0,
-                "runecrafting_xp":  s.runecrafting_xp  or 0,
-                "hunter_xp":        s.hunter_xp        or 0,
-                "construction_xp":  s.construction_xp  or 0,
-                "sailing_xp":       s.sailing_xp       or 0,
-                "kills": 0, "deaths": 0, "kdr": 0.0, "killstreak": 0,
-            }
-            for u, s in rows
-        ]
+        with SessionLocal() as local_db:
+            rows = (
+                local_db.query(models.User.username, models.UserSkillStat)
+                .join(models.UserSkillStat, models.User.id == models.UserSkillStat.user_id)
+                .order_by(models.UserSkillStat.total_level.desc())
+                .limit(limit)
+                .all()
+            )
+            return [
+                {
+                    "username":         u,
+                    "total_level":      s.total_level      or 0,
+                    "total_experience": s.total_experience or 0,
+                    "attack_xp":        s.attack_xp        or 0,
+                    "defence_xp":       s.defence_xp       or 0,
+                    "strength_xp":      s.strength_xp      or 0,
+                    "hitpoints_xp":     s.hitpoints_xp     or 0,
+                    "ranged_xp":        s.ranged_xp        or 0,
+                    "prayer_xp":        s.prayer_xp        or 0,
+                    "magic_xp":         s.magic_xp         or 0,
+                    "cooking_xp":       s.cooking_xp       or 0,
+                    "woodcutting_xp":   s.woodcutting_xp   or 0,
+                    "fletching_xp":     s.fletching_xp     or 0,
+                    "fishing_xp":       s.fishing_xp       or 0,
+                    "firemaking_xp":    s.firemaking_xp    or 0,
+                    "crafting_xp":      s.crafting_xp      or 0,
+                    "smithing_xp":      s.smithing_xp      or 0,
+                    "mining_xp":        s.mining_xp        or 0,
+                    "herblore_xp":      s.herblore_xp      or 0,
+                    "agility_xp":       s.agility_xp       or 0,
+                    "thieving_xp":      s.thieving_xp      or 0,
+                    "slayer_xp":        s.slayer_xp        or 0,
+                    "farming_xp":       s.farming_xp       or 0,
+                    "runecrafting_xp":  s.runecrafting_xp  or 0,
+                    "hunter_xp":        s.hunter_xp        or 0,
+                    "construction_xp":  s.construction_xp  or 0,
+                    "sailing_xp":       s.sailing_xp       or 0,
+                    "kills": 0, "deaths": 0, "kdr": 0.0, "killstreak": 0,
+                }
+                for u, s in rows
+            ]
     except Exception:
         raise HTTPException(status_code=503, detail="Could not reach the game database.")
 
