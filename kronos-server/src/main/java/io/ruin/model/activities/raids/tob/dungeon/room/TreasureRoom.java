@@ -137,7 +137,7 @@ public class TreasureRoom extends TheatreRoom {
 					}
 					if (item.getDef().isNote())
 						item.setId(item.getDef().unnotedId());
-					p.getBank().deposit(item.getId(), item.getAmount());
+					p.getBank().addOrGive(item.getId(), item.getAmount());
 				}
 				p.theatreReward.clear();
 				p.closeInterface(ToplevelComponent.MAINMODAL);

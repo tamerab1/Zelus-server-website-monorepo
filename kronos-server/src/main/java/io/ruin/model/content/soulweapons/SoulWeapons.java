@@ -243,7 +243,7 @@ public final class SoulWeapons {
 		if (player.getInventory().hasRoomFor(itemId))
 			player.getInventory().add(itemId, 1);
 		else
-			player.getBank().add(itemId, 1, null);
+			player.getBank().addOrGive(itemId, 1);
 		player.sendMessage(TAG + message + (player.getInventory().contains(itemId) ? "" : " It was placed in your bank."));
 	}
 

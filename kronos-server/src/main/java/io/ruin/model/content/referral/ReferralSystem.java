@@ -139,7 +139,7 @@ public final class ReferralSystem {
 		if (player.getInventory().hasRoomFor(item)) {
 			player.getInventory().add(item);
 		} else {
-			player.getBank().add(itemId, amount);
+			player.getBank().addOrGive(itemId, amount);
 		}
 	}
 

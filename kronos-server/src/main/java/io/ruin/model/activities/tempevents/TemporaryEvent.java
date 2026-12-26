@@ -17,7 +17,7 @@ public abstract class TemporaryEvent {
 					if (!player.getBank().contains(reward) && player.getBank().freeSlot() < 1)
 						new GroundItem(reward).owner(player).position(player.getPosition()).spawn();
 					else
-						player.getBank().add(reward.getId(), reward.getAmount());
+						player.getBank().addOrGive(reward.getId(), reward.getAmount());
 				} else
 					player.getInventory().add(reward);
 			}

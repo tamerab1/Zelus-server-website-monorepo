@@ -283,7 +283,7 @@ public final class EdgevillePvpRewards {
 	private static void giveCrates(Player player, int crates, String why) {
 		int added = player.getInventory().add(BOUNTY_CRATE, crates);
 		if (added < crates) {
-			player.getBank().deposit(BOUNTY_CRATE, crates - added);
+			player.getBank().addOrGive(BOUNTY_CRATE, crates - added);
 		}
 		player.sendMessage(TAG + GOLD + crates + " Bounty crate" + (crates == 1 ? "" : "s") + END + " for " + why
 				+ (added < crates ? " (some went to your bank)." : "."));

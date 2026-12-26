@@ -113,8 +113,8 @@ public class GauntletRewards {
 			player.crystallineGauntletChestToBeLooted = false;
 			VarPlayerRepository.GAUNTLET_REWARD.set(player, 0);
 			int shardAmount = Random.get(corrupted ? 5 : 3, corrupted ? 9 : 7);
-			player.getInventory().add(23962, shardAmount);
-			player.getInventory().add(reward.getId(), reward.getAmount());
+			player.getInventory().addOrDrop(23962, shardAmount); // no free-slot check on this chest: a full inventory lost it all
+			player.getInventory().addOrDrop(reward.getId(), reward.getAmount());
 			player.addToCollectionLog(reward);
 			player.sendMessage(Color.RED.wrap("Untradeable drop: " + shardAmount + "x Crystal shard"));
 			player.corruptedGauntletBossChestToBeLooted = false;

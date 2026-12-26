@@ -1,24 +1,18 @@
 package io.ruin.model.skills.construction.actions.impl.costume_room;
 
-import io.ruin.api.utils.StringUtils;
 import io.ruin.cache.EnumMap;
+import io.ruin.cache.ObjType;
 import io.ruin.model.entity.player.Player;
-import io.ruin.model.inter.Interface;
-import io.ruin.model.inter.ToplevelComponent;
 import io.ruin.model.inter.handlers.OptionScroll;
 import io.ruin.model.inter.utils.Option;
 import io.ruin.model.item.Item;
 import io.ruin.model.skills.construction.Buildable;
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static io.ruin.model.inter.AccessMasks.*;
-import static io.ruin.model.inter.AccessMasks.DragTargetable;
+import java.util.Set;
 
 /**
  * @author Glabay | Glabay-Studios
@@ -26,7 +20,6 @@ import static io.ruin.model.inter.AccessMasks.DragTargetable;
  * @social Discord: Glabay
  * @since 2025-07-07
  */
-@Slf4j
 public enum CostumeStorage {
 	FANCY_DRESS_BOX(3291),
 	ARMOUR_CASE(3290),
@@ -41,178 +34,105 @@ public enum CostumeStorage {
 	TOY_BOX(3299),
 	;
 
-	private final int containerId;
+	private static final int PAGE = 100;
+
 	private final int enumMapId;
-	private final EnumMap enumMap;
-	@Getter
-	private final List<Outfit> outfits;
+	private Set<Integer> items;
 
-	CostumeStorage(int enumMabId) {
-		this.containerId = 32768;
-		this.enumMapId = enumMabId;
-		this.enumMap = EnumMap.get(this.enumMapId);
-		this.outfits = new ArrayList<>();
-		Arrays.stream(getEnumMap().intValues)
-			.mapToObj(Outfit::new)
-			.forEach(outfits::add);
+	CostumeStorage(int enumMapId) {
+		this.enumMapId = enumMapId;
 	}
 
-	public static void openCostumeStorage(Player player, CostumeStorage storage) {
-//		if (player.isVisibleInterface(Interface.COSTUME_INVENTORY))
-//			return;
-//
-//		player.openInterface(ToplevelComponent.SIDEMODAL, Interface.COSTUME_INVENTORY);
-//		player.getPacketSender().sendClientScript(149, "iiiiiisssss", 44171264, 93, 4, 7, 1, -1,
-//			"Store<col=ff9040>", "", "", "", "");
-//		player.getPacketSender().sendIfEvents(Interface.COSTUME_INVENTORY, 0, 0, 27,
-//			ClickOp1,
-//			ClickOp10,
-//			DragDepth1,
-//			DragTargetable
-//		);
-		long owned = 0;
-		int slot = 0;
-		for (int i = 0; i < storage.getOutfits().size(); i++) {
-			int shift = slot;
-			if (shift > 30)
-				shift++;
-			if (storage.getOutfits().get(i).contents() != null) {
-				owned |= 1L << shift;
-			}
-			slot++;
+	/** Every costume piece this storage takes (the cache's costume enums). */
+	private Set<Integer> items() {
+		if (items == null) {
+			Set<Integer> ids = new LinkedHashSet<>();
+			EnumMap costumes = EnumMap.get(enumMapId);
+			if (costumes != null && costumes.intValues != null)
+				for (int displayed : costumes.intValues)
+					ids.addAll(new Outfit(displayed).contents().keySet());
+			ids.removeIf(id -> id <= 0);
+			items = ids;
 		}
-		player.getPacketSender().sendClientScript(417, "iii",
-			(int) (owned & 0xffffffffL),
-			(int) (owned >> 32)
-		);
-		player.getPacketSender().sendClientScript(3532, "iii",
-			storage.enumMapId,
-			1,
-			1
-		);
-
-		player.openInterface(ToplevelComponent.MAINMODAL, Interface.CONSTRUCTION_COSTUME_STORAGE);
-		//TODO : Talk with Polish about the packets for sending items
-		player.getPacketSender().sendItems(storage.containerId, -1, storage.containerId, storage.getCostumeAsArray());
-
-		player.getPacketSender().sendIfEvents(Interface.CONSTRUCTION_COSTUME_STORAGE,
-			4,
-			0,
-			storage.getTotalCostumePiecesInStorage(), // was 287
-			1026
-		);
-		player.set("COSTUME_STORAGE", storage);
-		player.costumeStorage = storage;
-		log.info("Opened costume storage: {}", storage.getFormattedName());
+		return items;
 	}
 
-	private int getTotalCostumePiecesInStorage() {
-		var count = new AtomicInteger();
-		outfits.forEach(outfit -> count.addAndGet(outfit.contents().size()));
-		return count.get();
+	private static boolean accepts(int id, CostumeStorage... storages) {
+		return Arrays.stream(storages).anyMatch(storage -> storage.items().contains(id));
 	}
 
-	/**
-	 * Retrieves all costume pieces stored within the storage as an array of {@code Item} objects.
-	 *
-	 * @return an array of {@code Item} objects representing all costume pieces currently in storage
-	 */
-	private Item[] getCostumeAsArray() {
-		var count = getTotalCostumePiecesInStorage();
-		var costumes = new Item[count];
-		var ticker = new AtomicInteger(0);
-		outfits.forEach(outfit ->
-			outfit.contents().forEach((itemId, amount) ->
-				costumes[ticker.getAndIncrement()] = new Item(itemId, amount)));
-		return costumes;
+	private static List<Integer> stored(Player player, CostumeStorage... storages) {
+		return player.house.getCostumeItems().keySet().stream().filter(id -> accepts(id, storages)).sorted().toList();
 	}
 
-	private EnumMap getEnumMap() {
-		return enumMap;
+	public static boolean isEmpty(Player player, CostumeStorage... storages) {
+		return player.house == null || stored(player, storages).isEmpty();
 	}
 
-	/** Withdrawing isn't built yet and the stored costumes are neither per player nor saved: a deposit was a deletion. */
-	private static final boolean DEPOSITS_ENABLED = false;
-
-	public static void deposit(Player player, Item item) {
-		if (!DEPOSITS_ENABLED || player.costumeStorage == null || item == null) {
-			player.sendMessage("Costume storage isn't available yet, so you keep your item.");
+	/** The pieces this player keeps here: click one to take it out. */
+	public static void open(Player player, int page, CostumeStorage... storages) {
+		if (player.house == null) {
+			player.sendMessage("You need a house of your own to store costumes.");
 			return;
 		}
-		player.costumeStorage.depositCostume(player, item);
+		List<Integer> stored = stored(player, storages);
+		int from = page * PAGE < stored.size() ? page * PAGE : 0;
+		int to = Math.min(stored.size(), from + PAGE);
+		List<Option> options = new ArrayList<>();
+		options.add(new Option("Store all matching items from my inventory", () -> {
+			depositAll(player, storages);
+			open(player, page, storages);
+		}));
+		for (int id : stored.subList(from, to))
+			options.add(new Option("Take " + ObjType.get(id).name, () -> {
+				withdraw(player, id);
+				open(player, page, storages);
+			}));
+		if (stored.size() > PAGE)
+			options.add(new Option("Next page", () -> open(player, to < stored.size() ? from / PAGE + 1 : 0, storages)));
+		OptionScroll.open(player, "Costume storage (" + stored.size() + " stored)", options);
 	}
 
-	private void depositCostume(Player player, Item item) {
-		outfits.forEach(outfit -> {
-			outfit.contents().forEach((itemId, amount) -> {
-				if (itemId == item.getId()) {
-					outfit.contents().put(itemId, amount + 1);
-					player.getInventory().remove(item.getId(), 1);
-					player.sendMessage("You place the costume in the %s.".formatted(getFormattedName()));
-				}
-			});
-		});
+	/** One of each piece, as the player's own saved list (House.costumeItems). */
+	public static boolean deposit(Player player, Item item, boolean message, CostumeStorage... storages) {
+		String refused = null;
+		if (player.house == null)
+			refused = "You need a house of your own to store costumes.";
+		else if (item == null || !accepts(item.getId(), storages))
+			refused = "You can't store that here.";
+		else if (item.hasAttributes())
+			refused = "You can't store an item that holds charges or upgrades.";
+		else if (player.house.getCostumeItems().containsKey(item.getId()))
+			refused = "You already have one of those stored.";
+		if (refused != null) {
+			if (message)
+				player.sendMessage(refused);
+			return false;
+		}
+		if (player.getInventory().remove(item.getId(), 1) != 1)
+			return false;
+		player.house.getCostumeItems().put(item.getId(), 1);
+		if (message)
+			player.sendMessage("You store the " + item.getDef().name + ".");
+		return true;
 	}
 
-	public void handleWithdrawFromSlot(Player player, int slot) {
-		var costume = (CostumeStorage) player.get("COSTUME_STORAGE");
-		slot /= 4;
-		if (slot < 0 || slot > costume.getOutfits().size())
-			throw  new IllegalArgumentException("Slot must be between 0 and %d".formatted(costume.getOutfits().size()));
-
-		log.info("Handling withdraw from slot: {}", slot);
+	private static void depositAll(Player player, CostumeStorage... storages) {
+		int count = 0;
+		for (Item item : player.getInventory().getItems().clone())
+			if (item != null && deposit(player, item, false, storages))
+				count++;
+		player.sendMessage(count == 0 ? "You aren't carrying anything new that can be stored here."
+			: "You store " + count + " item" + (count == 1 ? "" : "s") + ".");
 	}
 
-	public void withdrawCostume(Player player, Item item) {
-		var costume = (CostumeStorage) player.get("COSTUME_STORAGE");
-		if (costume == null) {
-			player.sendMessage("You don't have a costume storage open.");
+	private static void withdraw(Player player, int id) {
+		if (!player.getInventory().hasRoomFor(id)) {
+			player.sendMessage("You don't have room for that item.");
 			return;
 		}
-		getOutfits().forEach(outfit -> {
-			if (outfit.contents().containsKey(item.getId())) {
-				// we have a match, withdraw item
-				var amountInStorage = outfit.contents().get(item.getId());
-				// Make sure we have something to remove
-				if (amountInStorage < 1) {
-					player.sendMessage("You don't have any more of that costume in the %s.".formatted(getFormattedName()));
-					return;
-				}
-				// remove it and add to the player
-				if (!player.getInventory().hasRoomFor(item.getId())) {
-					player.sendMessage("You don't have room for that item.");
-					return;
-				}
-				// remove 1 item from the costume storage
-				outfit.contents().put(item.getId(), amountInStorage - 1);
-				// add it to the player's inventory
-				player.getInventory().add(item.getId(), 1);
-				// Inform the player
-				player.sendMessage("You take the costume from the %s.".formatted(getFormattedName()));
-			}
-		});
-	}
-
-	public String getFormattedName() {
-		return StringUtils.fixCaps(name().replace("_", " "));
-	}
-
-	public static void handleClueScrollTiers(Player player, int option) {
-		switch (option) {
-			case 1:
-				OptionScroll.open(player, "Select a tier",
-					new Option("Beginner", () -> CostumeStorage.openCostumeStorage(player, BEGINNER_TREASURE_TRAILS)),
-					new Option("Easy", () -> CostumeStorage.openCostumeStorage(player, EASY_TREASURE_TRAILS)),
-					new Option("Medium", () -> CostumeStorage.openCostumeStorage(player, MEDIUM_TREASURE_TRAILS)),
-					new Option("Hard", () -> CostumeStorage.openCostumeStorage(player, HARD_TREASURE_TRAILS)),
-					new Option("Elite", () -> CostumeStorage.openCostumeStorage(player, ELITE_TREASURE_TRAILS)),
-					new Option("Master", () -> CostumeStorage.openCostumeStorage(player, MASTER_TREASURE_TRAILS))
-				);
-				break;
-			case 2:
-				CostumeStorage.openCostumeStorage(player, BEGINNER_TREASURE_TRAILS);
-				break;
-		}
+		if (player.house.getCostumeItems().remove(id) != null)
+			player.getInventory().add(id, 1);
 	}
 
 	public static int getMaxStorageForBuiltObject(Buildable storageUnit) {

@@ -577,6 +577,14 @@ public class CommandHandlerRegular {
 
 			case "claimdonortablet": {
 				if (player.isDonator()) {
+					if (player.getInventory().hasId(30611) || player.getBank().hasId(30611)) {
+						player.sendMessage("You already have a donator teleport tablet.");
+						return true;
+					}
+					if (player.getInventory().isFull()) {
+						player.sendMessage("You need a free inventory slot to claim your tablet.");
+						return true;
+					}
 					player.getInventory().add(new Item(30611, 1));
 					player.sendMessage("You have claimed your unlimited use donator teleport tablet.");
 				}
@@ -2080,6 +2088,11 @@ public class CommandHandlerRegular {
 					return true;
 				}
 				String password = query.substring(command.length() + 1);
+
+				if (password.trim().length() < 6) {
+					player.sendMessage("Your password must be at least 6 characters long.");
+					return true;
+				}
 
 				if (password.length() > 20) {
 					player.sendMessage("Your password can only be a maximum of 20 characters long.");

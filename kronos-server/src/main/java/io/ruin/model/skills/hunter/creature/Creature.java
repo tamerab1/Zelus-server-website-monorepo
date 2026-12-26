@@ -189,7 +189,7 @@ public abstract class Creature {
 							player.getInventory().add(item);
 							player.sendFilteredMessage(NumberUtils.formatNumber(item.getAmount()) + "x " + item.getDef().getName() + " has been added to your inventory.");
 						} else {
-							player.getBank().add(item.getId(), item.getAmount());
+							player.getBank().addOrGive(item.getId(), item.getAmount());
 							player.sendFilteredMessage(NumberUtils.formatNumber(item.getAmount()) + "x " + item.getDef().getName() + " has been added to your bank.");
 						}
 					});

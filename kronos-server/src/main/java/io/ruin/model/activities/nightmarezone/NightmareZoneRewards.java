@@ -28,8 +28,9 @@ public class NightmareZoneRewards {
 			return;
 		}
 
+		if (player.getInventory().remove(id, 1) != 1) // nothing taken: no upgraded copy either
+			return;
 		player.nmzRewardPoints -= upgradable.price;
-		player.getInventory().remove(id, 1);
 		player.getInventory().add(new Item(upgradable.upgraded));
 		player.sendMessage("You have upgraded your " + name + " for " + NumberUtils.formatNumber(upgradable.price) + " points.");
 		refresh(player);

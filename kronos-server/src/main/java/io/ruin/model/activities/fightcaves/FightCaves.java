@@ -238,7 +238,7 @@ public class FightCaves {
 					if (!player.isSapphire()) {
 						player.dialogue(
 								new NPCDialogue(HOST, "Well done in the cave, Tokkul has been added to your bank.").animate(588));
-						player.getBank().add(6529, tokkul);
+						player.getBank().addOrGive(6529, tokkul);
 						player.sendMessage("Tokkul has been added to your bank.");
 					} else {
 						player.dialogue(new NPCDialogue(HOST, "Well I suppose you tried... better luck next time."));

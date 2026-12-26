@@ -1,5 +1,6 @@
 package io.ruin.model.activities.wilderness;
 
+import io.ruin.model.entity.shared.listeners.LoginListener;
 import io.ruin.model.World;
 import io.ruin.model.activities.bosses.instancetoken.InstanceMaps;
 import io.ruin.model.activities.pvminstances.InstanceDialogue;
@@ -34,6 +35,24 @@ public class Lever {
 		});
 	}
 
+	/** The "Deep Wilderness lever default option" setting, and the varbit loc 1815 picks its options with (1 Ardougne, 2 Edgeville first). */
+	private static final int LEVER_EDGEVILLE_FIRST = 14674, LEVER_OPTIONS = 14673;
+
+	private static boolean edgevilleFirst(Player player) {
+		return player.varbit(LEVER_EDGEVILLE_FIRST) == 1;
+	}
+
+	public static void refreshDesertedLever(Player player) {
+		player.varbitSend(LEVER_OPTIONS, edgevilleFirst(player) ? 2 : 1);
+	}
+
+	private static void pullDeserted(Player player, GameObject obj, boolean edgeville) {
+		if (edgeville)
+			pull(player, obj, 3097, 3479, "...and teleport out of the wilderness.");
+		else
+			pull(player, obj, 2562, 3311, "...and teleport out of the wilderness.");
+	}
+
 	public static void register() {
 		/*
 		 * Ardougne
@@ -66,8 +85,14 @@ public class Lever {
 		/*
 		 * Deserted
 		 */
-		ObjectAction.register(1815, 3153, 3923, 0, 1, (player, obj) -> pull(player, obj, 2562, 3311, "...and teleport out of the wilderness."));
-		ObjectAction.register(1815, 3153, 3923, 0, 2, (player, obj) -> pull(player, obj, 3097, 3479, "...and teleport out of the wilderness."));
+		ObjectAction.register(1815, 3153, 3923, 0, 1, (player, obj) -> pullDeserted(player, obj, edgevilleFirst(player)));
+		ObjectAction.register(1815, 3153, 3923, 0, 2, (player, obj) -> pullDeserted(player, obj, !edgevilleFirst(player)));
+		ObjectAction.register(1815, 3153, 3923, 0, 3, (player, obj) -> {
+			player.varbitSend(LEVER_EDGEVILLE_FIRST, edgevilleFirst(player) ? 0 : 1);
+			refreshDesertedLever(player);
+			player.sendMessage("The lever now takes you to " + (edgevilleFirst(player) ? "Edgeville" : "Ardougne") + " by default.");
+		});
+		LoginListener.register(Lever::refreshDesertedLever);
 
 		/*
 		 * Magebank

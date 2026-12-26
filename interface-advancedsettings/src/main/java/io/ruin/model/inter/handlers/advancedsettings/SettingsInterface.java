@@ -250,6 +250,8 @@ public class SettingsInterface {
 		}
 		var currentValue = SettingVariables.getVariableValue(setting, player);
 		SettingVariables.setVariableValue(setting, player, currentValue == 1 ? 0 : 1);
+		if (setting.getStructId() == 3731)
+			io.ruin.model.activities.wilderness.Lever.refreshDesertedLever(player);
 	}
 
 	private static void dropDown(Player player, Setting setting, boolean keybind) {

@@ -37,7 +37,7 @@ public class EliteVoidExchange {
 	}
 
 	private static void exchangeTop(Player player, Item item, NPC npc) {
-		if (player.pestPoints <= 200 || !player.getInventory().hasId(8839)) {
+		if (player.pestPoints < 200 || !player.getInventory().hasId(8839)) {
 			player.sendMessage("You need at least 200 Pest control points and a Void knight top");
 			return;
 		}
@@ -53,7 +53,7 @@ public class EliteVoidExchange {
 	}
 
 	private static void exchangeRobe(Player player, Item item, NPC npc) {
-		if (player.pestPoints <= 200 || !player.getInventory().hasId(8840)) {
+		if (player.pestPoints < 200 || !player.getInventory().hasId(8840)) {
 			player.sendMessage("You need at least 200 Pest control points and a Void knight robe");
 			return;
 		}

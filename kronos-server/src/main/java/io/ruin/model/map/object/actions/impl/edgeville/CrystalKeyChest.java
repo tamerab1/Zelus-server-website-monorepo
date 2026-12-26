@@ -192,7 +192,7 @@ public class CrystalKeyChest {
 	private static void openChest(Player player) {
 		int amount = Random.get(50000, 100000);
 		if (player.getTotalDonated() >= 500)
-			player.getBank().deposit(995, amount);
+			player.getBank().addOrGive(995, amount);
 		else
 			player.getInventory().addOrDrop(995, amount);
 
@@ -202,7 +202,7 @@ public class CrystalKeyChest {
 			 */
 			Item loot = VERY_RARE_LOOT[Random.get(VERY_RARE_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 			Broadcast.GLOBAL.sendNewsDropMessage(player, Icon.YELLOW_KEY, player.getName(), " just received " + loot.getDef().descriptiveName + " from the Crystal chest on [Chest #" + player.crystalChestsOpened + "]!");
@@ -214,7 +214,7 @@ public class CrystalKeyChest {
 			 */
 			Item loot = RARE_LOOT[Random.get(RARE_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 
@@ -225,7 +225,7 @@ public class CrystalKeyChest {
 			 */
 			Item loot = UNCOMMON_LOOT[Random.get(UNCOMMON_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 
@@ -237,7 +237,7 @@ public class CrystalKeyChest {
 			Item[] loot = RUNE_LOOTS[0];
 			for (Item item : loot)
 				if (player.getTotalDonated() >= 500)
-					player.getBank().deposit(item.getId(), item.getAmount());
+					player.getBank().addOrGive(item.getId(), item.getAmount());
 				else
 					player.getInventory().addOrDrop(item.getId(), item.getAmount());
 
@@ -248,7 +248,7 @@ public class CrystalKeyChest {
 			 */
 			Item loot = COMMON_LOOT[Random.get(COMMON_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 

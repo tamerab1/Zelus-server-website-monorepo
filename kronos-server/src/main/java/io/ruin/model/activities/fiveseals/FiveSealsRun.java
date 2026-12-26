@@ -1075,7 +1075,7 @@ public class FiveSealsRun {
 		if (p.getInventory().hasRoomFor(id, amount))
 			p.getInventory().add(id, amount);
 		else {
-			p.getBank().add(id, amount, null);
+			p.getBank().addOrGive(id, amount);
 			p.sendMessage(amount + " x " + ObjType.get(id).name + " was sent to your bank.");
 		}
 	}

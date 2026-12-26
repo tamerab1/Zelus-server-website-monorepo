@@ -426,7 +426,12 @@ public class GroundItem extends Position {
 		boolean useLootingBag = player.wildernessLevel > 0 && player.getInventory().hasId(OPENED_LOOTING_BAG)
 				&& !player.getLootingBag().isFull();
 		// an open bag that isn't used must not skip the space check below: a full inventory re-dropped the item each click
-		if (useLootingBag) {
+		// "Ammo-picking behaviour" setting: matching ammo goes straight onto the worn stack
+		io.ruin.model.item.Item worn = player.getEquipment().get(io.ruin.model.item.containers.Equipment.SLOT_AMMO);
+		if (player.varbit(5697) == 1 && worn != null && worn.getId() == id && !worn.hasAttributes()
+				&& (attributes == null || attributes.isEmpty()) && (long) worn.getAmount() + amount <= Integer.MAX_VALUE) {
+			worn.incrementAmount(amount);
+		} else if (useLootingBag) {
 			if (!player.getLootingBag().isFull()) {
 				if (player.wildernessLevel > 0) {
 

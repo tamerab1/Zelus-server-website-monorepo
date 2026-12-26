@@ -238,7 +238,7 @@ public class Raid4VaultRoom implements Raid4Room {
 	private static void bankItems(Player player, List<Item> items) {
 		for (Item item : items) {
 			int id = item.getDef().isNote() ? item.getDef().unnotedId() : item.getId();
-			player.getBank().add(id, item.getAmount());
+			player.getBank().addOrGive(id, item.getAmount());
 		}
 	}
 
@@ -273,7 +273,7 @@ public class Raid4VaultRoom implements Raid4Room {
 				player.getInventory().addOrDrop(item.getId(), item.getAmount());
 			else {
 				int id = item.getDef().isNote() ? item.getDef().unnotedId() : item.getId();
-				player.getBank().add(id, item.getAmount());
+				player.getBank().addOrGive(id, item.getAmount());
 			}
 			if (sb.length() > 0)
 				sb.append(", ");

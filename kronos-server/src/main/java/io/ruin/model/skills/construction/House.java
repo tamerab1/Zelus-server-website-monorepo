@@ -100,6 +100,9 @@ public class House {
 	private final Map<Costume, int[]> masterTreasureTrailsStorage = new HashMap<>();
 	@Getter
 	private final Map<Costume, int[]> toyBoxStorage = new HashMap<>();
+	/** The costume room's contents (item id -> amount), for every storage in it. */
+	@Getter
+	private final Map<Integer, Integer> costumeItems = new HashMap<>();
 
 	private transient Servant servant;
 	private transient boolean hasServantsMoneybag = false;
@@ -427,6 +430,11 @@ public class House {
 			}
 		}
 		if (room.getDefinition() == RoomDefinition.COSTUME_ROOM) {
+			if (!costumeItems.isEmpty()) {
+				player.dialogue(
+						new MessageDialogue("You must empty out all the containers in the room before you can remove the room."));
+				return false;
+			}
 			for (CostumeStorage storage : CostumeStorage.VALUES) {
 				if (!storage.getSets(player).isEmpty()) {
 					player.dialogue(

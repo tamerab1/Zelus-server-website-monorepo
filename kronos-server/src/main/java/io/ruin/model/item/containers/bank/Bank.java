@@ -393,6 +393,23 @@ public class Bank extends ItemContainerG<BankItem> {
 			+ " (the coffer north of Edgeville bank) or use the key's Check option.</col>");
 	}
 
+	/**
+	 * For rewards: banks what fits and hands over the rest (inventory, then the ground). An ultimate ironman's bank takes
+	 * nothing and a full bank takes part, and a plain add() silently lost that.
+	 */
+	public void addOrGive(int id, int amount) {
+		if (amount <= 0)
+			return;
+		int left = amount - Math.max(0, add(ObjType.unnotedId(id), amount));
+		if (left <= 0)
+			return;
+		ObjType def = ObjType.get(id);
+		if (def != null && !def.stackable && left > 1 && def.notedId > 0)
+			id = def.notedId;
+		player.getInventory().addOrDrop(id, left);
+		player.sendMessage("Your bank couldn't take " + left + " x " + ObjType.get(id).name + ", so you were given it instead.");
+	}
+
 	public int deposit(int itemId, int amount) {
 		return add(ObjType.unnotedId(itemId), amount);
 	}

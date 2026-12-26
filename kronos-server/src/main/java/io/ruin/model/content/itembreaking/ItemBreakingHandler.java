@@ -70,7 +70,7 @@ public class ItemBreakingHandler {
 			if (player.getInventory().hasRoomFor(item.getId(), item.getAmount())) {
 				player.getInventory().add(item.getId(), item.getAmount());
 			} else {
-				player.getBank().add(item.getId(), item.getAmount());
+				player.getBank().addOrGive(item.getId(), item.getAmount());
 				player.sendMessage(item.getAmount() + "x " + item.getDef().name + " has been sent to your bank.");
 			}
 			minerals.put(new JSONObject()

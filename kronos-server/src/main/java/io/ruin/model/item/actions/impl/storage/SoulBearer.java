@@ -59,7 +59,7 @@ public class SoulBearer {
 
 	public void sendEnsouledHeadToBank(Player player, Item item) {
 		if (player.getSoulBearer().charges > 0) {
-			player.getBank().add(item.getId(), item.getAmount());
+			player.getBank().addOrGive(item.getId(), item.getAmount());
 			player.getSoulBearer().charges--;
 			player.sendFilteredMessage("Your soul bearer sends an " + item.getDef().name + " to your bank consuming a charge.");
 		}

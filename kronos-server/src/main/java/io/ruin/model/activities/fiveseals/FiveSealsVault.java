@@ -77,7 +77,7 @@ public final class FiveSealsVault {
 		switch (action) {
 			case 0 -> {
 				for (Item item : loot)
-					p.getBank().add(item.getId(), item.getAmount(), null);
+					p.getBank().addOrGive(item.getId(), item.getAmount());
 				p.sendMessage(Color.DARK_GREEN.wrap("The vault's loot has been sent to your bank."));
 			}
 			case 1 -> {
@@ -85,7 +85,7 @@ public final class FiveSealsVault {
 					if (p.getInventory().hasRoomFor(item.getId(), item.getAmount()))
 						p.getInventory().add(item.getId(), item.getAmount());
 					else {
-						p.getBank().add(item.getId(), item.getAmount(), null);
+						p.getBank().addOrGive(item.getId(), item.getAmount());
 						p.sendMessage(item.getAmount() + " x " + ObjType.get(item.getId()).name + " was sent to your bank.");
 					}
 				}
@@ -106,7 +106,7 @@ public final class FiveSealsVault {
 		if (loot == null || loot.isEmpty())
 			return;
 		for (Item item : loot)
-			p.getBank().add(item.getId(), item.getAmount(), null);
+			p.getBank().addOrGive(item.getId(), item.getAmount());
 		if (p.isOnline()) {
 			if (closeWindow && p.isVisibleInterface(GROUP))
 				p.closeInterface(ToplevelComponent.MAINMODAL);

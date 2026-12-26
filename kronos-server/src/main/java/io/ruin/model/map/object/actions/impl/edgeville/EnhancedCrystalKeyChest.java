@@ -198,7 +198,7 @@ public class EnhancedCrystalKeyChest {
 			 */
 			Item loot = VERY_RARE_LOOT[Random.get(VERY_RARE_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 			player.addToCollectionLog(loot);
@@ -210,7 +210,7 @@ public class EnhancedCrystalKeyChest {
 			 */
 			Item loot = RARE_LOOT[Random.get(RARE_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 
@@ -220,7 +220,7 @@ public class EnhancedCrystalKeyChest {
 			 */
 			Item loot = UNCOMMON_LOOT[Random.get(UNCOMMON_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 			player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 
@@ -231,7 +231,7 @@ public class EnhancedCrystalKeyChest {
 			Item[] loot = RUNE_LOOTS[0];
 			for (Item item : loot)
 				if (player.getTotalDonated() >= 500)
-					player.getBank().deposit(item.getId(), item.getAmount());
+					player.getBank().addOrGive(item.getId(), item.getAmount());
 				else
 					player.getInventory().addOrDrop(item.getId(), item.getAmount());
 
@@ -242,7 +242,7 @@ public class EnhancedCrystalKeyChest {
 			Item[] loot = POTION_LOOTS[0];
 			for (Item item : loot)
 				if (player.getTotalDonated() >= 500)
-					player.getBank().deposit(item.getId(), item.getAmount());
+					player.getBank().addOrGive(item.getId(), item.getAmount());
 				else
 					player.getInventory().addOrDrop(item.getId(), item.getAmount());
 
@@ -253,7 +253,7 @@ public class EnhancedCrystalKeyChest {
 			Item[] loot = GEM_LOOTS[0];
 			for (Item item : loot)
 				if (player.getTotalDonated() >= 500)
-					player.getBank().deposit(item.getId(), item.getAmount());
+					player.getBank().addOrGive(item.getId(), item.getAmount());
 				else
 					player.getInventory().addOrDrop(item.getId(), item.getAmount());
 
@@ -263,7 +263,7 @@ public class EnhancedCrystalKeyChest {
 			 */
 			Item loot = COMMON_LOOT[Random.get(COMMON_LOOT.length - 1)];
 			if (player.getTotalDonated() >= 500)
-				player.getBank().deposit(loot.getId(), loot.getAmount());
+				player.getBank().addOrGive(loot.getId(), loot.getAmount());
 			else
 				player.getInventory().addOrDrop(loot.getId(), loot.getAmount());
 

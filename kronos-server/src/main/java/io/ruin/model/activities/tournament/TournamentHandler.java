@@ -652,7 +652,7 @@ public class TournamentHandler {
 		if (player.getInventory().hasRoomFor(id, amount)) {
 			player.getInventory().add(id, amount);
 		} else {
-			player.getBank().add(id, amount, null);
+			player.getBank().addOrGive(id, amount);
 			player.sendMessage("Your inventory was full, so it was sent to your bank.");
 		}
 	}

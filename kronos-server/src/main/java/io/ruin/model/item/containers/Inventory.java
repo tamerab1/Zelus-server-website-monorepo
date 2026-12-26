@@ -29,8 +29,9 @@ public class Inventory extends ItemContainer {
 			return;
 		}
 
-		var banked = player.getBank().deposit(id, remaining);
-		player.sendFilteredMessage(banked + "x " + item.getDef().name + " has been sent to your bank.");
+		var banked = Math.max(0, player.getBank().deposit(id, remaining));
+		if (banked > 0)
+			player.sendFilteredMessage(banked + "x " + item.getDef().name + " has been sent to your bank.");
 		remaining -= banked;
 		if (remaining != 0) {
 			player.getInventory().addOrDrop(id, remaining, null);

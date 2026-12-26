@@ -910,7 +910,7 @@ public class ToAObjects {
 					p.addToCollectionLog(item);
 					if (item.getDef().isNote())
 						item.setId(item.getDef().unnotedId());
-					p.getBank().add(item.getId(), item.getAmount());
+					p.getBank().addOrGive(item.getId(), item.getAmount());
 				}
 				p.toaReward.clear();
 				p.closeInterface(ToplevelComponent.MAINMODAL);

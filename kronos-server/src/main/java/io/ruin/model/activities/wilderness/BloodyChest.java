@@ -1,13 +1,9 @@
 package io.ruin.model.activities.wilderness;
 
-import io.ruin.cache.Color;
-import io.ruin.model.World;
 import io.ruin.model.entity.player.Player;
-import io.ruin.model.inter.dialogue.ItemDialogue;
 import io.ruin.model.inter.dialogue.MessageDialogue;
 import io.ruin.model.inter.dialogue.OptionsDialogue;
 import io.ruin.model.inter.utils.Option;
-import io.ruin.model.item.Item;
 import io.ruin.model.map.Bounds;
 import io.ruin.model.map.object.actions.ObjectAction;
 
@@ -15,7 +11,6 @@ public class BloodyChest {
 
 	// Objects
 	private static final int CLOSED_CHEST = 32572;
-	private static final int OPEN_CHEST = 32573;
 
 	// Items
 	private static final int BLOODY_KEY_EASY = 3606;
@@ -54,25 +49,8 @@ public class BloodyChest {
 
 	public static void register() {
 		ObjectAction.register(CLOSED_CHEST, "open", (player, obj) -> {
-			Item bloodyKey = player.getInventory().findFirst(BLOODY_KEY_EASY, BLOODY_KEY_MEDIUM, BLOODY_KEY_HARD);
-			if (bloodyKey == null) {
-				player.dialogue(new ItemDialogue().one(BLOODY_KEY_EASY, "You need a " + Color.DARK_RED.wrap("Bloody Key") + " to open this chest. Right click and select "
-					+ Color.DARK_RED.wrap("Information") + " on the " + Color.DARK_RED.wrap("Bloody Chest") + " for more details on how to obtain a key."));
-				return;
-			}
-			player.startEvent(event -> {
-				player.lock();
-				player.sendFilteredMessage("You unlock the Bloody Chest with your key.");
-				player.privateSound(51);
-				player.animate(536);
-				World.startEvent(e -> {
-					obj.setId(OPEN_CHEST);
-					e.delay(2);
-					obj.setId(obj.originalId);
-				});
-				event.delay(1);
-				player.unlock();
-			});
+			// no key source and no loot table exist: it used to ask for a key, "unlock" and give nothing
+			player.sendMessage("The Bloody Chest is sealed shut. It isn't in use at the moment.");
 		});
 	}
 

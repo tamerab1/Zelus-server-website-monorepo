@@ -141,18 +141,22 @@ public class PvpPresetManager {
      * {@link #handlePresetDeath} know to treat this as real-item gear.</p>
      */
     private static void activateFromBank(Player player, PvpPreset preset) {
-        // Save real loadout (so we can restore it on deactivate/death)
-        player.pvpPresetSavedEquipment = cloneEquipment(player);
-        player.pvpPresetSavedInventory = cloneInventory(player);
-        player.pvpPresetSavedStats     = saveStats(player);
+        if (player.getGameMode().isUltimateIronman()) {
+            player.sendMessage("[PvP Preset] Ultimate ironmen can't use presets: they load from the bank.");
+            return;
+        }
 
         // Deposit current gear (+ rune pouch contents) to bank so nothing is lost
         player.getBank().deposit(player.getEquipment(), false);
         player.getBank().deposit(player.getInventory(), false);
+        if (!player.getEquipment().isEmpty() || !player.getInventory().isEmpty()) {
+            // clearing them here deleted whatever the bank had no room for
+            player.sendMessage("[PvP Preset] Your bank couldn't take all of your gear. Make some space first.");
+            return;
+        }
+        // No snapshot of the gear or the pouch: it's in the bank now, so giving a copy back later duplicated all of it.
+        player.pvpPresetSavedStats = saveStats(player);
         saveAndClearRunePouch(player, true);
-
-        clearEquipment(player);
-        clearInventory(player);
 
         // Pull equipment items from bank/inventory
         Map<Integer, Item> equipment = preset.buildEquipment();
@@ -194,7 +198,7 @@ public class PvpPresetManager {
         player.pvpActivePreset   = preset;
         player.pvpPresetBankMode = true;
 
-        player.sendMessage("[PvP Preset] " + preset.getDisplayName() + " loaded from your bank (free). Type ::pvpmode off to restore your gear.");
+        player.sendMessage("[PvP Preset] " + preset.getDisplayName() + " loaded from your bank (free). Your old gear is in your bank. Type ::pvpmode off to restore your stats.");
     }
 
     // Returns the amount actually removed from inv+bank combined -- callers must grant only
@@ -318,9 +322,12 @@ public class PvpPresetManager {
             return;
         }
 
-        // Remove all preset gear (phantom or real)
-        clearEquipment(player);
-        clearInventory(player);
+        boolean bankMode = player.pvpPresetBankMode;
+        // Remove rented (phantom) gear. Bank mode holds the player's own items: they keep them.
+        if (!player.pvpPresetBankMode) {
+            clearEquipment(player);
+            clearInventory(player);
+        }
 
         // Restore real gear
         if (player.pvpPresetSavedEquipment != null) {
@@ -354,7 +361,7 @@ public class PvpPresetManager {
         player.pvpPresetSavedRunePouch   = null;
 
         if (message)
-            player.sendMessage("[PvP Preset] Preset deactivated — your original gear has been restored.");
+            player.sendMessage("[PvP Preset] Preset deactivated" + (bankMode ? ": your old gear is in your bank." : ": your original gear has been restored."));
     }
 
     // -----------------------------------------------------------------------
@@ -457,11 +464,11 @@ public class PvpPresetManager {
             snapshot[i] = pouchItems[i] == null ? null
                 : new Item(pouchItems[i].getId(), pouchItems[i].getAmount());
             if (depositToBank && pouchItems[i] != null) {
-                player.getBank().add(pouchItems[i].getId(), pouchItems[i].getAmount());
+                player.getBank().addOrGive(pouchItems[i].getId(), pouchItems[i].getAmount());
             }
             player.getRunePouch().set(i, null);
         }
-        player.pvpPresetSavedRunePouch = snapshot;
+        player.pvpPresetSavedRunePouch = depositToBank ? null : snapshot; // banked runes must not come back as well
         player.getRunePouch().sendUpdates();
     }
 
@@ -476,10 +483,11 @@ public class PvpPresetManager {
         for (int i = 0; i < Math.min(runes.length, 3); i++) {
             if (runes[i] == null) continue;
             if (bankMode) {
-                int need = runes[i].getAmount();
-                int fromInv = Math.min(player.getInventory().getAmount(runes[i].getId()), need);
-                if (fromInv > 0) { player.getInventory().remove(runes[i].getId(), fromInv); need -= fromInv; }
-                if (need > 0)     player.getBank().remove(runes[i].getId(), need);
+                // only the runes they own: missing ones used to be created
+                int pulled = pullFromBankOrInv(player, runes[i].getId(), runes[i].getAmount());
+                if (pulled > 0)
+                    player.getRunePouch().set(i, new Item(runes[i].getId(), pulled));
+                continue;
             }
             player.getRunePouch().set(i, new Item(runes[i].getId(), runes[i].getAmount()));
         }

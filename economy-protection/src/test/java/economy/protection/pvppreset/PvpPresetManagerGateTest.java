@@ -49,14 +49,14 @@ class PvpPresetManagerGateTest {
 	}
 
 	@Test
-	void pvpModePlayerCanRentASystemPreset() {
+	void rentingIsSwitchedOffForPvpModeToo() {
 		Player player = ServerTest.createPlayer();
 		player.setPlayMode(PlayMode.PVP_MODE);
 		player.getBank().add(COINS, PvpPreset.ZERKER.getRentalCost());
 
 		PvpPresetManager.activate(player, PvpPreset.ZERKER);
 
-		assertTrue(player.pvpPresetActive, "PVP Mode accounts should still be able to rent system presets");
+		assertFalse(player.pvpPresetActive, "rental presets are switched off: a preset loads only from owned items");
 		assertFalse(player.pvpPresetBankMode);
 	}
 

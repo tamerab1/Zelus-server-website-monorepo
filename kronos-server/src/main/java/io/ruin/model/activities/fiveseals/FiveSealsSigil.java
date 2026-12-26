@@ -77,7 +77,7 @@ public final class FiveSealsSigil {
 		if (p.getInventory().hasRoomFor(next, 1))
 			p.getInventory().add(next, 1);
 		else {
-			p.getBank().add(next, 1, null);
+			p.getBank().addOrGive(next, 1);
 			p.sendMessage("Your Ascension sigil was sent to your bank.");
 		}
 		return tier + 1;

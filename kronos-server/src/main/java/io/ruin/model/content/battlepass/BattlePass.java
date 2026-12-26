@@ -568,7 +568,7 @@ public final class BattlePass {
 			p.getInventory().add(r.id, r.amount);
 			p.sendMessage("<col=9e1b24>Battle Pass:</col> " + NumberUtils.formatNumber(r.amount) + " x " + name + ".");
 		} else {
-			p.getBank().add(r.id, r.amount, null);
+			p.getBank().addOrGive(r.id, r.amount);
 			p.sendMessage("<col=9e1b24>Battle Pass:</col> " + NumberUtils.formatNumber(r.amount) + " x " + name + " (sent to your bank).");
 		}
 	}

@@ -476,11 +476,14 @@ public class IKOD {
 		int size = Math.min(keepItems.size(), player.getInventory().getItems().length);
 		for (int i = 0; i < size; i++)
 			player.getInventory().set(i, keepItems.get(i));
+		// up to 39 items can be kept (worn + carried): those past the 28 slots were deleted
+		for (int i = size; i < keepItems.size(); i++)
+			player.getInventory().addOrDrop(keepItems.get(i));
 		io.ruin.model.content.bonds.BondHandler.reseatAfterDeath(player);
 		for (Item dropItem : loseItems) {
 			dropConsumer.accept(dropItem);
 		}
-		if (killer == null)
+		if (killer == null || killer.player == null)
 			Loggers.logDangerousDeath(player.getUserId(), player.getName(), player.getIp(), -1, "", "", keepItems, loseItems);
 		else
 			Loggers.logDangerousDeath(player.getUserId(), player.getName(), player.getIp(), killer.player.getUserId(),

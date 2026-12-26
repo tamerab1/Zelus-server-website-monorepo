@@ -37,6 +37,8 @@ public class ServerTest {
 			Server.loadProperties();
 			Server.fileStore = new FileStore(Server.getServerProperties().getProperty("cache_path"));
 			VarBitType.load();
+			io.ruin.cache.ScriptDef.load(); // Player.start() needs it
+			io.ruin.model.var.VarPlayerRepository.register(); // without its bit masks every varbit reads 0
 			InterfaceDef.load();
 			ObjType.load();
 			LocType.load();

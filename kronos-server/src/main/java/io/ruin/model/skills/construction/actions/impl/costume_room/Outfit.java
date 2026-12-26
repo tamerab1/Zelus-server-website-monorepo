@@ -40,8 +40,8 @@ public final class Outfit {
 		var ticker = 0;
 		for (var subKey : enumMap.keys) {
 			if (displayedId == subKey) {
-				var subValue = enumMap.intValues[ticker];
-				return EnumMap.get(subValue).intValues;
+				var pieces = EnumMap.get(enumMap.intValues[ticker]);
+				return pieces == null || pieces.intValues == null ? new int[0] : pieces.intValues;
 			}
 			ticker++;
 		}

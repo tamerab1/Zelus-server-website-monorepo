@@ -277,7 +277,7 @@ public class Promopackage extends ItemContainer {
 					if (!target.getInventory().isFull())
 						target.getInventory().add(boxId, 1);
 					else
-						target.getBank().add(boxId, 1);
+						target.getBank().addOrGive(boxId, 1);
 					target.sendMessage("<img=91> " + Color.DARK_RED.wrap(player.getName() + " has just gifted you " + box.getDef().descriptiveName + "!"));
 					player.sendMessage("<img=91> " + Color.DARK_RED.wrap("You have successfully gifted your " + box.getDef().name + " to " + target.getName() + "."));
 					if (!message.isEmpty())

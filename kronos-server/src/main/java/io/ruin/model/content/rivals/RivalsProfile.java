@@ -221,7 +221,7 @@ public final class RivalsProfile {
 		if (p.getInventory().hasRoomFor(RivalsShop.MYSTERY_BOX, count)) {
 			p.getInventory().add(RivalsShop.MYSTERY_BOX, count);
 		} else {
-			p.getBank().add(RivalsShop.MYSTERY_BOX, count);
+			p.getBank().addOrGive(RivalsShop.MYSTERY_BOX, count);
 			p.sendMessage("Your inventory was full, so the box" + (count > 1 ? "es were" : " was") + " sent to your bank.");
 		}
 	}
